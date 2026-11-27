@@ -1,5 +1,15 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { runPrepareImageCli } from "../helpers/cli";
@@ -230,14 +240,12 @@ describe("prepare-image cli", () => {
     }
     mkdirSync(join(batchInputDir, "folder.png"));
     writeFileSync(join(batchInputDir, "notes.txt"), "skip");
+    const stagingRoot = mkdtempSync(join(outDir, "staging-root-"));
 
-    const result = await runPrepareImageCli([
-      batchInputDir,
-      "--out",
-      batchOutDir,
-      "--border-px",
-      "0",
-    ]);
+    const result = await runPrepareImageCli(
+      [batchInputDir, "--out", batchOutDir, "--border-px", "0"],
+      { TMPDIR: stagingRoot },
+    );
 
     const outputs = inputs.map((input) => ({
       ...input,
@@ -249,6 +257,64 @@ describe("prepare-image cli", () => {
     for (const { output, size } of outputs) {
       expect(probeImage(output)).toMatchObject({ codec_name: "mjpeg", ...size });
     }
+    expect(readdirSync(batchOutDir).sort()).toEqual(
+      outputs.map(({ output }) => parse(output).base),
+    );
+    expect(readdirSync(stagingRoot)).toEqual([]);
+  });
+
+  test("writes no exports when an image in a directory cannot be read", async () => {
+    const batchInputDir = mkdtempSync(join(inputDir, "unreadable-batch-"));
+    const batchOutDir = join(outDir, "unreadable-batch-output");
+    createFixture(join(batchInputDir, "a-readable.png"), "color=red:s=48x32");
+    writeFileSync(join(batchInputDir, "b-unreadable.jpg"), "not an image");
+    const stagingRoot = mkdtempSync(join(outDir, "staging-root-"));
+
+    const result = await runPrepareImageCli([batchInputDir, "--out", batchOutDir], {
+      TMPDIR: stagingRoot,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toStartWith(`${join(batchInputDir, "b-unreadable.jpg")}: ffprobe`);
+    expect(readdirSync(batchOutDir)).toEqual([]);
+    expect(readdirSync(stagingRoot)).toEqual([]);
+  });
+
+  test("removes placed exports when a later export cannot be placed", async () => {
+    const batchInputDir = mkdtempSync(join(inputDir, "unplaceable-batch-"));
+    const batchOutDir = join(outDir, "unplaceable-batch-output");
+    createFixture(join(batchInputDir, "a.png"), "color=red:s=48x32");
+    createFixture(join(batchInputDir, "b.png"), "color=blue:s=48x32");
+    mkdirSync(join(batchOutDir, "b"), { recursive: true });
+    const stagingRoot = mkdtempSync(join(outDir, "staging-root-"));
+
+    const result = await runPrepareImageCli([batchInputDir, "--out", batchOutDir], {
+      TMPDIR: stagingRoot,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toStartWith(`${join(batchInputDir, "b.png")}: `);
+    expect(readdirSync(batchOutDir)).toEqual(["b"]);
+    expect(readdirSync(stagingRoot)).toEqual([]);
+  });
+
+  test("never replaces or removes a file in the way of an export", async () => {
+    const batchInputDir = mkdtempSync(join(inputDir, "blocked-batch-"));
+    const batchOutDir = mkdtempSync(join(outDir, "blocked-batch-output-"));
+    const blocker = join(batchOutDir, "b.jpg");
+    createFixture(join(batchInputDir, "a.png"), "color=red:s=48x32");
+    createFixture(join(batchInputDir, "b.png"), "color=blue:s=48x32");
+    // A dangling link is free by name but taken at copy time, like a file created mid-run.
+    symlinkSync("missing-target.jpg", blocker);
+
+    const result = await runPrepareImageCli([batchInputDir, "--out", batchOutDir]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toStartWith(`${join(batchInputDir, "b.png")}: `);
+    expect(readdirSync(batchOutDir)).toEqual(["b.jpg"]);
+    expect(readlinkSync(blocker)).toBe("missing-target.jpg");
   });
 
   test("fails on a directory without supported images", async () => {
