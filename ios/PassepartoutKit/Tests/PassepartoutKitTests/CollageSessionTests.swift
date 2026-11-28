@@ -74,15 +74,15 @@ struct CollageSessionTests {
     #expect(events == ["load a.jpeg", "load b.jpeg", "load a.jpeg", "load b.jpeg"])
   }
 
-  @Test func aPickBeyondTwelveIsCutToTwelve() async throws {
+  @Test func aPickBeyondSixteenIsCutToSixteen() async throws {
     let session = makeSession()
 
-    session.pick(try (0..<14).map { try photo("p\($0)", width: 60, height: 40) })
+    session.pick(try (0..<18).map { try photo("p\($0)", width: 60, height: 40) })
     await finish(session)
 
-    #expect(session.phase.document?.photos.count == 12)
+    #expect(session.phase.document?.photos.count == 16)
     let events = await recorder.events
-    #expect(events == (0..<12).map { "load p\($0).jpeg" })
+    #expect(events == (0..<16).map { "load p\($0).jpeg" })
   }
 
   @Test func closingThePickerWithoutAPickReturnsToStart() {

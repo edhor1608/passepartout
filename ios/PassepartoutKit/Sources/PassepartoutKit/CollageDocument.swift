@@ -38,10 +38,10 @@ public struct CollagePhoto: Identifiable, Equatable, Sendable {
   }
 }
 
-/// One collage: 1...12 photos with unique ids, their order and shapes, and the settings. No
+/// One collage: 1...16 photos with unique ids, their order and shapes, and the settings. No
 /// method can break that. The last copy going away deletes the copies of the originals.
 public struct CollageDocument: Equatable, Sendable {
-  public static let maxPhotoCount = 12
+  public static let maxPhotoCount = 16
 
   /// In the user's order: left to right, top to bottom.
   public private(set) var photos: [CollagePhoto]
@@ -67,7 +67,7 @@ public struct CollageDocument: Equatable, Sendable {
 
   public var layout: CollageLayout { CollageLayout(self) }
 
-  /// `nil` unless there are 1...12 originals. Every photo starts with `settings.shape`.
+  /// `nil` unless there are 1...16 originals. Every photo starts with `settings.shape`.
   init?(originals: [LoadedOriginal], settings: CollageSettings) {
     guard (1...Self.maxPhotoCount).contains(originals.count) else { return nil }
     photos = originals.enumerated().map { index, original in

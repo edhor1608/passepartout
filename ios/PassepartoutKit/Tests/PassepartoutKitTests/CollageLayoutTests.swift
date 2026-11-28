@@ -9,6 +9,7 @@ struct CollageLayoutTests {
   static let realistic: [(Int, Int)] = [
     (4032, 3024), (3024, 4032), (3000, 3000), (1920, 1080), (1080, 1920), (6000, 4000),
     (4000, 6000), (1200, 900), (900, 1600), (5000, 2000), (2000, 5000), (3000, 2000),
+    (4284, 5712), (5712, 4284), (2048, 1536), (8000, 2000),
   ]
 
   @Test func onePhotoIsContainedAndCentred() throws {
@@ -57,7 +58,7 @@ struct CollageLayoutTests {
   }
 
   @Test(arguments: [
-    (12, 3000, 4000), (6, 3000, 4000), (9, 2000, 2000),
+    (16, 3000, 4000), (12, 3000, 4000), (6, 3000, 4000), (9, 2000, 2000),
   ])
   func manyPhotosGetBalancedRows(count: Int, width: Int, height: Int) throws {
     let document = try collage(
@@ -153,15 +154,19 @@ struct CollageLayoutTests {
 
   @Test(arguments: CollageCanvas.allCases, spacings)
   func everyDocumentWithinTheLimitsHasALayout(canvas: CollageCanvas, spacing: Int) throws {
-    let tall = Array(repeating: (200, 1000), count: 12)
-    let wide = Array(repeating: (1000, 200), count: 12)
-    let alternating = (0..<12).map { $0.isMultiple(of: 2) ? (200, 1000) : (1000, 200) }
-    let beyondTheLimit = (0..<12).map { $0.isMultiple(of: 3) ? (100, 10_000) : (10_000, 100) }
+    let limit = CollageDocument.maxPhotoCount
+    try #require(Self.realistic.count == limit)
+    let tall = Array(repeating: (200, 1000), count: limit)
+    let wide = Array(repeating: (1000, 200), count: limit)
+    let alternating = (0..<limit).map { $0.isMultiple(of: 2) ? (200, 1000) : (1000, 200) }
+    let beyondTheLimit = (0..<limit).map { $0.isMultiple(of: 3) ? (100, 10_000) : (10_000, 100) }
     var random = SeededRandom(seed: 7)
-    let scattered = (0..<12).map { _ in (random.next(in: 200...5000), random.next(in: 200...5000)) }
+    let scattered = (0..<limit).map { _ in
+      (random.next(in: 200...5000), random.next(in: 200...5000))
+    }
 
     for sizes in [tall, wide, alternating, beyondTheLimit, scattered, Self.realistic] {
-      for count in 1...CollageDocument.maxPhotoCount {
+      for count in 1...limit {
         let document = try collage(Array(sizes.prefix(count)), canvas: canvas, spacing: spacing)
         let found = violations(of: document.layout, for: document)
         #expect(found.isEmpty, "\(Array(sizes.prefix(count))): \(found)")
@@ -172,6 +177,7 @@ struct CollageLayoutTests {
   @Test(arguments: CollageCanvas.allCases)
   func theRowSplitChangesAtMostOnceAcrossTheSpacingRange(canvas: CollageCanvas) throws {
     let photoSets: [[(Int, Int)]] = [
+      Array(repeating: (3000, 4000), count: 16),
       Array(repeating: (3000, 4000), count: 12),
       Array(repeating: (3000, 2000), count: 5),
       [(4032, 3024), (3024, 4032), (3000, 3000), (1920, 1080), (3024, 4032), (4032, 3024)],

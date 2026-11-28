@@ -20,14 +20,14 @@ struct CollageDocumentTests {
     #expect(document.uniformShape == .square)
   }
 
-  @Test(arguments: [0, 13])
-  func refusesAnythingButOneToTwelvePhotos(count: Int) throws {
+  @Test(arguments: [0, 17])
+  func refusesAnythingButOneToSixteenPhotos(count: Int) throws {
     #expect(
       CollageDocument(originals: try stubOriginals(count), settings: CollageSettings()) == nil)
   }
 
-  @Test(arguments: [1, 12])
-  func acceptsOneToTwelvePhotos(count: Int) throws {
+  @Test(arguments: [1, 16])
+  func acceptsOneToSixteenPhotos(count: Int) throws {
     let document = CollageDocument(originals: try stubOriginals(count), settings: CollageSettings())
     #expect(document?.photos.count == count)
   }
