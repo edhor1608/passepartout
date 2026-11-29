@@ -5,7 +5,7 @@ struct CollageScreen: View {
   let session: CollageSession
 
   var body: some View {
-    // One branch for the three editor phases keeps the editor's selection across them.
+    // One branch for all editor phases keeps the editor's selection across them.
     if let editor = session.phase.editor {
       CollageEditor(session: session, document: editor.document, status: editor.status)
     } else if case .nothingLoaded = session.phase {
@@ -70,7 +70,9 @@ extension CollagePhase {
     case .editing(let document, let notice): (document, .editing(notice))
     case .saving(let document): (document, .saving)
     case .saved(let document): (document, .saved)
-    case .start, .picking, .loading, .nothingLoaded, .pickingMore, .loadingMore: nil
+    case .pickingMore(let document): (document, .pickingMore)
+    case .loadingMore(let document, let load): (document, .loadingMore(load))
+    case .start, .picking, .loading, .nothingLoaded: nil
     }
   }
 }

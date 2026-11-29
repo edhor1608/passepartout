@@ -18,10 +18,7 @@ struct CollageInspector: View {
       shapeRow
     }
     .font(.subheadline)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
-    .padding([.horizontal, .bottom], 12)
+    .inspectorPanel()
   }
 
   private var spacingRow: some View {
@@ -116,5 +113,15 @@ struct CollageInspector: View {
       }
       .fixedSize()
     }
+  }
+}
+
+extension View {
+  /// The rounded panel below the collage.
+  func inspectorPanel() -> some View {
+    padding(.horizontal, 16)
+      .padding(.vertical, 8)
+      .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+      .padding([.horizontal, .bottom], 12)
   }
 }
