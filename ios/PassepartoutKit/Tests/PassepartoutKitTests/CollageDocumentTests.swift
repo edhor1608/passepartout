@@ -98,6 +98,50 @@ struct CollageDocumentTests {
     #expect(document.shape(of: 7) == nil)
   }
 
+  @Test func appendedPhotosGoToTheEndWithNewIdsAndTheAllPhotosShape() throws {
+    var document = try collage([(600, 400), (400, 600), (500, 500)], shape: .square)
+    document.setShape(.original, of: 1)
+    document.move(2, to: 0)
+    let settings = document.settings
+
+    document.append([
+      try stubOriginal(width: 900, height: 300), try stubOriginal(width: 300, height: 900),
+    ])
+
+    #expect(document.photos.map(\.id) == [2, 0, 1, 3, 4])
+    #expect(document.photos.map(\.shape) == [.square, .square, .original, .square, .square])
+    #expect(
+      document.photos.suffix(2).map(\.original.pixelSize) == [
+        PixelSize(width: 900, height: 300), PixelSize(width: 300, height: 900),
+      ])
+    #expect(document.settings == settings)
+  }
+
+  @Test func appendingStopsAtSixteenPhotos() throws {
+    var document = try collage(Array(repeating: (600, 400), count: 14))
+    #expect(document.freePlaces == 2)
+
+    document.append(try stubOriginals(5))
+
+    #expect(document.photos.map(\.id) == Array(0..<16))
+    #expect(document.freePlaces == 0)
+
+    let full = document
+    document.append(try stubOriginals(1))
+    #expect(document == full)
+  }
+
+  @Test func anIdIsNeverGivenOutTwice() throws {
+    var document = try collage([(600, 400), (400, 600), (500, 500)])
+
+    document.remove(2)
+    document.append(try stubOriginals(1))
+    document.remove(0)
+    document.append(try stubOriginals(2))
+
+    #expect(document.photos.map(\.id) == [1, 3, 4, 5])
+  }
+
   @Test func unknownIdsChangeNothing() throws {
     let document = try collage([(600, 400), (400, 600)])
     var edited = document

@@ -22,7 +22,8 @@ struct LoadedOriginal: Sendable {
 }
 
 public struct CollagePhoto: Identifiable, Equatable, Sendable {
-  /// The position in the pick. Stable while the collage lives, whatever the order becomes.
+  /// Given out once per collage: stable whatever the order becomes, and not reused after a
+  /// photo is removed.
   public let id: Int
   public internal(set) var shape: CollageShape
   let original: LoadedOriginal
@@ -46,6 +47,7 @@ public struct CollageDocument: Equatable, Sendable {
   /// In the user's order: left to right, top to bottom.
   public private(set) var photos: [CollagePhoto]
   public private(set) var settings: CollageSettings
+  private var nextID = 0
 
   public var canvas: CollageCanvas {
     get { settings.canvas }
@@ -65,15 +67,25 @@ public struct CollageDocument: Equatable, Sendable {
 
   public var canRemove: Bool { photos.count > 1 }
 
+  public var freePlaces: Int { Self.maxPhotoCount - photos.count }
+
   public var layout: CollageLayout { CollageLayout(self) }
 
   /// `nil` unless there are 1...16 originals. Every photo starts with `settings.shape`.
   init?(originals: [LoadedOriginal], settings: CollageSettings) {
     guard (1...Self.maxPhotoCount).contains(originals.count) else { return nil }
-    photos = originals.enumerated().map { index, original in
-      CollagePhoto(id: index, shape: settings.shape, original: original)
-    }
+    photos = []
     self.settings = settings
+    append(originals)
+  }
+
+  /// Adds photos at the end, as many as there are free places, each with a new id and
+  /// `settings.shape`.
+  mutating func append(_ originals: [LoadedOriginal]) {
+    for original in originals.prefix(freePlaces) {
+      photos.append(CollagePhoto(id: nextID, shape: settings.shape, original: original))
+      nextID += 1
+    }
   }
 
   /// Puts the photo at `index` in the order, clamped to the valid range. An unknown id does
