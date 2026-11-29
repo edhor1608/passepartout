@@ -163,8 +163,8 @@ Each unit's tests ran red against stubs before the code existed (`swift test --p
 
 The fix round then deleted two settings tests that restated other ones, which leaves 101 tests in 10 suites.
 
-`make -C ios check` at the end of the editor redesign: swift-format lint clean, 101 tests in 10 suites passed on
-the Mac and on the iOS 26.5 simulator (34 before the collage), app build without warnings.
+`make -C ios check` after the add-photos round: swift-format lint clean, 121 tests in 10 suites passed on the Mac
+and on the iOS 26.5 simulator (34 before the collage), app build without warnings.
 
 23 hand mutants ran against the collage suites. Three survived at first and each got a test:
 `startingOverBeforeTheFirstLoadRanLoadsOnlyTheNewPick` (no run check in the load loop),
@@ -183,6 +183,10 @@ The editor ran by hand on two simulators, driven through agent-device:
 - iPhone SE 3rd generation (iOS 26.5, 375 x 667 pt): with nine photos the editor fits one screen without scrolling,
   the selected-photo row ("Foto 1 ✕", Original/Quadrat, trash) fits without truncation, and a drag from the last
   place to the first reorders the collage.
+
+- iPhone SE again after the add-photos round: four navigation bar items fit, "+" opens the picker with "Wähle bis
+  zu 7 Fotos aus." for nine photos, added photos land at the end, "+" is greyed out at 16, the spacing slider
+  re-lays 16 photos while dragging, and a 16-photo collage saves.
 
 Not seen: VoiceOver, Reduce Motion and Dynamic Type above the default size.
 
