@@ -12,6 +12,10 @@ public enum CollagePhase: Sendable {
   case saving(CollageDocument)
   /// Exactly this document is in the library. An edit that changes it returns to `editing`.
   case saved(CollageDocument)
+  /// The picker for more photos is open above the editor.
+  case pickingMore(CollageDocument)
+  /// More photos load for this document, which stays as it is until they are in.
+  case loadingMore(CollageDocument, CollageLoad)
 }
 
 /// A pick on its way into a document. The queue lives here, so the phase is the whole state and a
@@ -68,24 +72,43 @@ public final class CollageSession {
     enter(.picking)
   }
 
-  /// The picker's result, at most `CollageDocument.maxPhotoCount` of it. Taking a pick in `start`
-  /// too makes the order in which SwiftUI reports the dismissal and the selection irrelevant.
-  public func pick(_ sources: [any PhotoSource]) {
+  /// Opens the picker for more photos, unless the collage is full.
+  public func openPickerForMore() {
     switch phase {
-    case .start, .picking: break
+    case .editing(let document, _), .saved(let document):
+      if document.freePlaces > 0 { enter(.pickingMore(document)) }
     default: return
     }
-    guard !sources.isEmpty else {
-      if case .picking = phase { enter(.start) }
-      return
+  }
+
+  /// The picker's result: a new collage of at most `CollageDocument.maxPhotoCount` photos, or
+  /// more photos for the open one, as many as it has free places. Taking a pick in `start` and
+  /// in the editor too makes the order in which SwiftUI reports the dismissal and the selection
+  /// irrelevant.
+  public func pick(_ sources: [any PhotoSource]) {
+    switch phase {
+    case .start, .picking:
+      guard !sources.isEmpty else {
+        if case .picking = phase { enter(.start) }
+        return
+      }
+      let pick = sources.prefix(CollageDocument.maxPhotoCount)
+      startLoading(.loading(CollageLoad(sources: Array(pick))))
+    case .pickingMore(let document), .editing(let document, _), .saved(let document):
+      guard !sources.isEmpty, document.freePlaces > 0 else {
+        if case .pickingMore = phase { enter(.editing(document, notice: nil)) }
+        return
+      }
+      let pick = sources.prefix(document.freePlaces)
+      startLoading(.loadingMore(document, CollageLoad(sources: Array(pick))))
+    case .loading, .nothingLoaded, .saving, .loadingMore: return
     }
-    startLoading(CollageLoad(sources: Array(sources.prefix(CollageDocument.maxPhotoCount))))
   }
 
   /// Loads the same pick again.
   public func retryLoading() {
     guard case .nothingLoaded(let failed) = phase else { return }
-    startLoading(CollageLoad(sources: failed.sources))
+    startLoading(.loading(CollageLoad(sources: failed.sources)))
   }
 
   /// Changes the document while it is in the editor or saved. A change clears the notice, ends
@@ -111,20 +134,25 @@ public final class CollageSession {
     worker = Task { enter(await store(document)) }
   }
 
-  /// Cancel and "Fertig". Ignored while saving.
+  /// Cancel and "Fertig". While more photos are picked or load, it gives up only those and
+  /// keeps the collage. Ignored while saving.
   public func close() {
     switch phase {
     case .start, .saving: return
-    default: enter(.start)
+    case .pickingMore(let document), .loadingMore(let document, _):
+      enter(.editing(document, notice: nil))
+    case .picking, .loading, .nothingLoaded, .editing, .saved: enter(.start)
     }
   }
 
   /// Continues a load that waited for the app.
   public func appBecameActive() {
     isInBackground = false
-    guard case .loading(var load) = phase, load.waitsForApp else { return }
+    guard var load = phase.load, load.waitsForApp else { return }
     load.waitsForApp = false
-    startLoading(load)
+    var resumed = phase
+    resumed.load = load
+    startLoading(resumed)
   }
 
   /// Gives up a handover that cannot run in the background, since iOS kills an app whose picker
@@ -144,13 +172,14 @@ public final class CollageSession {
     return run
   }
 
-  private func startLoading(_ load: CollageLoad) {
-    let started = enter(.loading(load))
+  /// `loading` is `.loading` or `.loadingMore`.
+  private func startLoading(_ loading: CollagePhase) {
+    let started = enter(loading)
     worker = Task { await drain(started) }
   }
 
   private func drain(_ started: Int) async {
-    while started == run, case .loading(var load) = phase {
+    while started == run, var load = phase.load {
       guard load.finished < load.total else {
         finishLoading(load)
         return
@@ -158,7 +187,7 @@ public final class CollageSession {
       let source = load.sources[load.finished]
       guard !isInBackground || source.loadsInBackground else {
         load.waitsForApp = true
-        phase = .loading(load)
+        phase.load = load
         return
       }
       let outcome = await read(source)
@@ -170,7 +199,7 @@ public final class CollageSession {
       case .dropped: break
       }
       load.finished += 1
-      phase = .loading(load)
+      phase.load = load
     }
   }
 
@@ -192,7 +221,13 @@ public final class CollageSession {
   }
 
   private func finishLoading(_ load: CollageLoad) {
-    guard let document = CollageDocument(originals: load.loaded, settings: settings.load()) else {
+    let document: CollageDocument
+    if case .loadingMore(var open, _) = phase {
+      open.append(load.loaded)
+      document = open
+    } else if let new = CollageDocument(originals: load.loaded, settings: settings.load()) {
+      document = new
+    } else {
       enter(.nothingLoaded(load))
       return
     }
@@ -215,5 +250,26 @@ public final class CollageSession {
       return .editing(document, notice: .notSaved(error))
     }
     return .saved(document)
+  }
+}
+
+extension CollagePhase {
+  /// The load in flight, for a new collage or for more photos. Setting it outside those two
+  /// phases does nothing.
+  fileprivate var load: CollageLoad? {
+    get {
+      switch self {
+      case .loading(let load), .loadingMore(_, let load): load
+      case .start, .picking, .nothingLoaded, .editing, .saving, .saved, .pickingMore: nil
+      }
+    }
+    set {
+      guard let newValue else { return }
+      switch self {
+      case .loading: self = .loading(newValue)
+      case .loadingMore(let document, _): self = .loadingMore(document, newValue)
+      case .start, .picking, .nothingLoaded, .editing, .saving, .saved, .pickingMore: break
+      }
+    }
   }
 }

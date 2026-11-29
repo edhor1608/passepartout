@@ -61,7 +61,7 @@ extension CollagePhase {
   var coversStartScreen: Bool {
     switch self {
     case .start, .picking: false
-    case .loading, .nothingLoaded, .editing, .saving, .saved: true
+    case .loading, .nothingLoaded, .editing, .saving, .saved, .pickingMore, .loadingMore: true
     }
   }
 
@@ -70,7 +70,7 @@ extension CollagePhase {
     case .editing(let document, let notice): (document, .editing(notice))
     case .saving(let document): (document, .saving)
     case .saved(let document): (document, .saved)
-    case .start, .picking, .loading, .nothingLoaded: nil
+    case .start, .picking, .loading, .nothingLoaded, .pickingMore, .loadingMore: nil
     }
   }
 }

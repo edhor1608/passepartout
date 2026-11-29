@@ -150,14 +150,20 @@ struct CollageSessionTests {
 
     _ = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
     session.close()
-    session.pick([try photo("b", width: 400, height: 600)])
+    let next = StalledSource()
+    session.pick([next])
     await firstLoad?.value
+    #expect(session.phase.label == "loading")
+    #expect(session.phase.finishedLoads == 0)
+
+    try await waitUntil { next.loads == 1 }
+    _ = try next.completeLate(copying: try directory.solidImage(width: 40, height: 60))
     await finish(session)
 
     #expect(session.phase.label == "editing")
     #expect(
       session.phase.document?.photos.map(\.original.pixelSize) == [
-        PixelSize(width: 400, height: 600)
+        PixelSize(width: 40, height: 60)
       ])
   }
 
@@ -297,6 +303,7 @@ struct CollageSessionTests {
       session.save()
       session.close()
       session.openPicker()
+      session.openPickerForMore()
       session.pick([another])
       session.retryLoading()
       #expect(session.phase.label == "saving")
@@ -436,7 +443,7 @@ struct CollageSessionTests {
     #expect(second.phase.document?.photos.allSatisfy { $0.shape == .original } == true)
   }
 
-  @Test func closingReturnsToStartFromEveryStateButSaving() async throws {
+  @Test func closingReturnsToStartFromEveryStateButSavingAndAdding() async throws {
     let picking = makeSession()
     picking.openPicker()
     picking.close()
@@ -465,6 +472,7 @@ struct CollageSessionTests {
 
     let start = makeSession()
     start.retryLoading()
+    start.openPickerForMore()
     start.save()
     start.edit { $0.canvas = .square }
     start.close()
@@ -483,6 +491,7 @@ struct CollageSessionTests {
     loading.pick([held])
     try await waitUntil { held.loads == 1 }
     loading.openPicker()
+    loading.openPickerForMore()
     loading.pick([another])
     loading.retryLoading()
     loading.save()
@@ -495,20 +504,21 @@ struct CollageSessionTests {
     nothingLoaded.pick([try garbage("g")])
     await finish(nothingLoaded)
     nothingLoaded.openPicker()
+    nothingLoaded.openPickerForMore()
     nothingLoaded.pick([another])
     nothingLoaded.save()
     #expect(nothingLoaded.phase.label == "nothingLoaded")
 
     let editing = try await editingSession([try photo("a")])
     editing.openPicker()
-    editing.pick([another])
+    editing.pick([])
     editing.retryLoading()
     #expect(editing.phase.label == "editing")
 
     editing.save()
     await finish(editing)
     editing.openPicker()
-    editing.pick([another])
+    editing.pick([])
     editing.retryLoading()
     editing.save()
     await finish(editing)
@@ -518,6 +528,308 @@ struct CollageSessionTests {
     #expect(!events.contains("load x.jpeg"))
     let saved = await recorder.saved
     #expect(saved.count == 1)
+  }
+
+  @Test func plusOpensThePickerForMorePhotos() async throws {
+    let session = try await editingSession([try photo("a"), try photo("b")])
+    let document = try #require(session.phase.document)
+
+    session.openPickerForMore()
+
+    #expect(session.phase.label == "pickingMore")
+    #expect(session.phase.document == document)
+  }
+
+  @Test func closingTheAddPickerWithoutAPickReturnsToTheEditor() async throws {
+    let session = try await editingSession([try photo("a"), try garbage("b")])
+    #expect(session.phase.notice == .photosDropped(1))
+    let document = try #require(session.phase.document)
+
+    session.openPickerForMore()
+    session.pick([])
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.notice == nil)
+    #expect(session.phase.document == document)
+  }
+
+  @Test func morePhotosLoadInPickOrderBehindTheOthers() async throws {
+    let session = try await editingSession([try photo("a"), try photo("b")])
+    session.edit { $0.setShape(.square, of: nil) }
+    session.edit { $0.setShape(.original, of: 0) }
+    session.edit { $0.move(1, to: 0) }
+    let settings = try #require(session.phase.document?.settings)
+
+    session.openPickerForMore()
+    session.pick([try photo("c", width: 400, height: 600), try photo("d", width: 500, height: 500)])
+    #expect(session.phase.label == "loadingMore")
+    #expect(session.phase.document?.photos.map(\.id) == [1, 0])
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.notice == nil)
+    let document = try #require(session.phase.document)
+    #expect(document.photos.map(\.id) == [1, 0, 2, 3])
+    #expect(document.photos.map(\.shape) == [.square, .original, .square, .square])
+    #expect(
+      document.photos.suffix(2).map(\.original.pixelSize) == [
+        PixelSize(width: 400, height: 600), PixelSize(width: 500, height: 500),
+      ])
+    #expect(document.settings == settings)
+    let events = await recorder.events
+    #expect(events == ["load a.jpeg", "load b.jpeg", "load c.jpeg", "load d.jpeg"])
+  }
+
+  @Test func newPhotosThatFailAreDroppedWithANotice() async throws {
+    let session = try await editingSession([try photo("a")])
+
+    session.openPickerForMore()
+    session.pick([try garbage("b"), try photo("c", width: 400, height: 600)])
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.notice == .photosDropped(1))
+    #expect(
+      session.phase.document?.photos.map(\.original.pixelSize) == [
+        PixelSize(width: 600, height: 400), PixelSize(width: 400, height: 600),
+      ])
+  }
+
+  @Test func whenNoneOfTheNewPhotosLoadTheCollageStaysAsItWas() async throws {
+    let session = try await editingSession([try photo("a")])
+    let document = try #require(session.phase.document)
+
+    session.openPickerForMore()
+    session.pick([try garbage("b"), FailingSource(error: URLError(.notConnectedToInternet))])
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.notice == .photosDropped(2))
+    #expect(session.phase.document == document)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingAnAddKeepsTheCollageAndDropsTheHandover() async throws {
+    let held = StalledSource()
+    let session = try await editingSession([try photo("a"), try garbage("b")])
+    let document = try #require(session.phase.document)
+    session.openPickerForMore()
+    session.pick([held])
+    try await waitUntil { held.loads == 1 }
+
+    session.close()
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.notice == nil)
+    #expect(session.phase.document == document)
+    #expect(held.progress.isCancelled)
+
+    let lateCopy = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
+    await finish(session)
+
+    #expect(session.phase.document == document)
+    #expect(!FileManager.default.fileExists(atPath: lateCopy.path))
+  }
+
+  /// The run TLC found in the first draft of the chart: the screen must not end on "Gesichert"
+  /// with a preview the library does not hold.
+  @Test(.timeLimit(.minutes(1)))
+  func anAbandonedAddThatFinishesAfterTheSaveChangesNothing() async throws {
+    let held = StalledSource()
+    let session = try await editingSession([try photo("a")])
+    session.openPickerForMore()
+    session.pick([held])
+    try await waitUntil { held.loads == 1 }
+    let abandonedAdd = session.worker
+
+    session.close()
+    session.save()
+    await finish(session)
+    #expect(session.phase.label == "saved")
+    let saved = try #require(session.phase.document)
+
+    let lateCopy = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
+    await abandonedAdd?.value
+
+    #expect(session.phase.label == "saved")
+    #expect(session.phase.document == saved)
+    #expect(saved.photos.count == 1)
+    #expect(!FileManager.default.fileExists(atPath: lateCopy.path))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aLateAddDoesNotLeakIntoTheNextAdd() async throws {
+    let held = StalledSource()
+    let session = try await editingSession([try photo("a")])
+    session.openPickerForMore()
+    session.pick([held])
+    try await waitUntil { held.loads == 1 }
+    let firstAdd = session.worker
+
+    _ = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
+    session.close()
+    let next = StalledSource()
+    session.openPickerForMore()
+    session.pick([next])
+    await firstAdd?.value
+    #expect(session.phase.label == "loadingMore")
+    #expect(session.phase.finishedLoads == 0)
+
+    try await waitUntil { next.loads == 1 }
+    _ = try next.completeLate(copying: try directory.solidImage(width: 40, height: 60))
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(
+      session.phase.document?.photos.map(\.original.pixelSize) == [
+        PixelSize(width: 600, height: 400), PixelSize(width: 40, height: 60),
+      ])
+  }
+
+  @Test func aPickReportedAfterTheAddPickerClosedStillLoads() async throws {
+    let session = try await editingSession([try photo("a")])
+
+    session.openPickerForMore()
+    session.pick([])
+    session.pick([try photo("b")])
+    #expect(session.phase.label == "loadingMore")
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.document?.photos.count == 2)
+  }
+
+  @Test func addingToTheSavedCollageLeavesSaved() async throws {
+    let session = try await editingSession([try photo("a")])
+    session.save()
+    await finish(session)
+    #expect(session.phase.label == "saved")
+
+    session.openPickerForMore()
+    #expect(session.phase.label == "pickingMore")
+    session.pick([try photo("b")])
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.document?.photos.count == 2)
+    session.save()
+    await finish(session)
+    let saved = await recorder.saved
+    #expect(saved.count == 2)
+  }
+
+  @Test func aFullCollageRefusesMorePhotos() async throws {
+    let session = try await editingSession(
+      try (0..<16).map { try photo("p\($0)", width: 60, height: 40) })
+    let another = try photo("x")
+
+    session.openPickerForMore()
+    #expect(session.phase.label == "editing")
+    session.pick([another])
+    #expect(session.phase.label == "editing")
+
+    session.save()
+    await finish(session)
+    session.openPickerForMore()
+    session.pick([another])
+    #expect(session.phase.label == "saved")
+    let events = await recorder.events
+    #expect(!events.contains("load x.jpeg"))
+  }
+
+  @Test func anAddIsCutToTheFreePlaces() async throws {
+    let session = try await editingSession(
+      try (0..<14).map { try photo("p\($0)", width: 60, height: 40) })
+
+    session.openPickerForMore()
+    session.pick(try (0..<5).map { try photo("q\($0)", width: 40, height: 60) })
+    await finish(session)
+
+    #expect(session.phase.document?.photos.map(\.id) == Array(0..<16))
+    #expect(session.phase.notice == nil)
+    let events = await recorder.events
+    #expect(events.suffix(2) == ["load q0.jpeg", "load q1.jpeg"])
+    #expect(events.count == 16)
+  }
+
+  @Test func idsStayUniqueAfterRemovingAndAdding() async throws {
+    let session = try await editingSession([try photo("a"), try photo("b"), try photo("c")])
+    session.edit { $0.remove(2) }
+
+    session.openPickerForMore()
+    session.pick([try photo("d"), try photo("e")])
+    await finish(session)
+    session.edit { $0.remove(0) }
+    session.openPickerForMore()
+    session.pick([try photo("f")])
+    await finish(session)
+
+    #expect(session.phase.document?.photos.map(\.id) == [1, 3, 4, 5])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func leavingTheAppHoldsAForegroundOnlyAddUntilItReturns() async throws {
+    let held = StalledSource(loadsInBackground: false)
+    let session = try await editingSession([try photo("a")])
+    session.openPickerForMore()
+    session.pick([held, try photo("b")])
+    try await waitUntil { held.loads == 1 }
+
+    session.appMovedToBackground()
+    await finish(session)
+
+    #expect(held.progress.isCancelled)
+    #expect(session.phase.label == "loadingMore")
+    #expect(session.phase.finishedLoads == 0)
+
+    session.appBecameActive()
+    #expect(session.phase.label == "loadingMore")
+    try await waitUntil { held.loads == 2 }
+    _ = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
+    await finish(session)
+
+    #expect(session.phase.label == "editing")
+    #expect(session.phase.document?.photos.map(\.id) == [0, 1, 2])
+    #expect(session.phase.notice == nil)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func nothingButCancelChangesTheCollageWhileMorePhotosArePickedOrLoad() async throws {
+    let another = try photo("x")
+    let session = try await editingSession([try photo("a")])
+    let document = try #require(session.phase.document)
+
+    session.openPickerForMore()
+    session.edit { $0.canvas = .square }
+    session.save()
+    session.openPicker()
+    session.openPickerForMore()
+    session.retryLoading()
+    #expect(session.phase.label == "pickingMore")
+    #expect(session.phase.document == document)
+    session.close()
+    #expect(session.phase.label == "editing")
+
+    let held = StalledSource()
+    session.openPickerForMore()
+    session.pick([held])
+    try await waitUntil { held.loads == 1 }
+    session.edit { $0.canvas = .square }
+    session.save()
+    session.openPicker()
+    session.openPickerForMore()
+    session.pick([another])
+    session.pick([])
+    session.retryLoading()
+    session.appBecameActive()
+    #expect(session.phase.label == "loadingMore")
+    #expect(session.phase.document == document)
+    #expect(held.loads == 1)
+
+    session.close()
+    let events = await recorder.events
+    #expect(!events.contains("load x.jpeg"))
+    let saved = await recorder.saved
+    #expect(saved.isEmpty)
   }
 
   private func makeSession(stallTimeout: Duration = .seconds(60)) -> CollageSession {
@@ -574,12 +886,16 @@ extension CollagePhase {
     case .editing: "editing"
     case .saving: "saving"
     case .saved: "saved"
+    case .pickingMore: "pickingMore"
+    case .loadingMore: "loadingMore"
     }
   }
 
   var document: CollageDocument? {
     switch self {
-    case .editing(let document, _), .saving(let document), .saved(let document): document
+    case .editing(let document, _), .saving(let document), .saved(let document),
+      .pickingMore(let document), .loadingMore(let document, _):
+      document
     case .start, .picking, .loading, .nothingLoaded: nil
     }
   }
@@ -589,6 +905,9 @@ extension CollagePhase {
   }
 
   var finishedLoads: Int? {
-    if case .loading(let load) = self { load.finished } else { nil }
+    switch self {
+    case .loading(let load), .loadingMore(_, let load): load.finished
+    default: nil
+    }
   }
 }
