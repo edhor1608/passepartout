@@ -641,13 +641,14 @@ struct CollageSessionTests {
     try await waitUntil { held.loads == 1 }
     let abandonedAdd = session.worker
 
+    // The copy arrives before the cancel, so its decode is still running through cancel and save.
+    let lateCopy = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
     session.close()
     session.save()
     await finish(session)
     #expect(session.phase.label == "saved")
     let saved = try #require(session.phase.document)
 
-    let lateCopy = try held.completeLate(copying: try directory.solidImage(width: 60, height: 40))
     await abandonedAdd?.value
 
     #expect(session.phase.label == "saved")
