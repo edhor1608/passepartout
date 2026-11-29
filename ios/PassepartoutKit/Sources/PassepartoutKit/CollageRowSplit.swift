@@ -42,10 +42,13 @@ struct RowProblem {
 
   /// The split a scan over every `cuts` from 0 up keeps when each later split that `beats` its
   /// choice replaces it. `nil` when no split fits.
-  func bestSplit() -> RowSplit? {
+  func bestSplit() -> RowSplit? { search().best }
+
+  /// `evaluated` counts the splits the search scored, so a test can see that it skips.
+  func search() -> (best: RowSplit?, evaluated: Int) {
     var search = RowSearch(self)
     search.cutRows(before: count, cuts: 0, depth: 0)
-    return search.best
+    return (search.best, search.evaluated)
   }
 }
 
@@ -155,6 +158,7 @@ private struct RowSearch {
   private static let margin = 1e-6
 
   private(set) var best: RowSplit?
+  private(set) var evaluated = 0
   private var floor = -Double.infinity
   private let problem: RowProblem
   private let stride: Int
@@ -256,6 +260,7 @@ private struct RowSearch {
   }
 
   private mutating func consider(_ cuts: Int) {
+    evaluated += 1
     guard let split = RowSplit(cuts: cuts, in: problem) else { return }
     if let best, !split.beats(best) { return }
     best = split

@@ -203,6 +203,21 @@ struct CollageLayoutTests {
     }
   }
 
+  /// A scan scores all 32768 splits of 16 photos. Panoramas at a small spacing are the worst
+  /// case found, at about 1900.
+  @Test(arguments: [0, 3, 57, 150])
+  func theSearchScoresFewOfTheSplitsOfSixteenPhotos(spacing: Int) throws {
+    let photoSets: [(sizes: [(Int, Int)], limit: Int)] = [
+      (Array(repeating: (10_000, 1000), count: 16), 4096),
+      (Array(repeating: (3024, 4032), count: 16), 512),
+      (Self.realistic, 512),
+    ]
+    for (sizes, limit) in photoSets {
+      let problem = RowProblem(try collage(sizes, canvas: .portrait3x4, spacing: spacing))
+      #expect(problem.search().evaluated < limit, "\(sizes[0]) at \(spacing) px")
+    }
+  }
+
   @Test(arguments: CollageCanvas.allCases)
   func theRowSplitChangesAtMostOnceAcrossTheSpacingRange(canvas: CollageCanvas) throws {
     let photoSets: [[(Int, Int)]] = [
