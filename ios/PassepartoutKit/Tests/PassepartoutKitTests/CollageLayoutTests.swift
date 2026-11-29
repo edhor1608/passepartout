@@ -174,6 +174,35 @@ struct CollageLayoutTests {
     }
   }
 
+  /// The search skips most splits. Its choice must be the one a scan over all of them makes,
+  /// for photos of any shape, few shapes repeated, and the extremes.
+  @Test(arguments: 1...8)
+  func theSearchChoosesWhatAScanOverEverySplitChooses(seed: UInt64) throws {
+    var random = SeededRandom(seed: seed)
+    let extremes = [(1000, 5000), (5000, 1000), (100, 10_000), (10_000, 100), (1000, 1000)]
+    for _ in 0..<400 {
+      let palette = (0..<random.next(in: 1...3)).map { _ in random.nextSize() }
+      let kind = random.next(in: 0...3)
+      let sizes = (0..<random.next(in: 1...CollageDocument.maxPhotoCount)).map { _ in
+        switch (kind, random.next(in: 0...7)) {
+        case (0, _): palette[random.next(in: 0...palette.count - 1)]
+        case (_, 0): extremes[random.next(in: 0...extremes.count - 1)]
+        default: random.nextSize()
+        }
+      }
+      let document = try collage(
+        sizes, canvas: CollageCanvas.allCases[random.next(in: 0...2)],
+        spacing: random.next(in: CollageSpacing.range))
+
+      let problem = RowProblem(document)
+      let scanned = try #require(problem.exhaustiveBestSplit())
+      #expect(problem.bestSplit()?.cuts == scanned.cuts, "\(sizes) \(document.settings)")
+      #expect(
+        rects(document)
+          == CollageLayout(document, rows: problem, split: scanned).cells.map(\.rect))
+    }
+  }
+
   @Test(arguments: CollageCanvas.allCases)
   func theRowSplitChangesAtMostOnceAcrossTheSpacingRange(canvas: CollageCanvas) throws {
     let photoSets: [[(Int, Int)]] = [
@@ -256,6 +285,26 @@ private func violations(of layout: CollageLayout, for document: CollageDocument)
   return found
 }
 
+extension RowProblem {
+  /// The search the layout started with: every split from `cuts` 0 up, and ties by comparing
+  /// the row lengths themselves.
+  fileprivate func exhaustiveBestSplit() -> RowSplit? {
+    func rowLengths(_ split: RowSplit) -> [Int] { split.rows(photoCount: count).map(\.count) }
+    func beats(_ split: RowSplit, _ other: RowSplit) -> Bool {
+      if abs(split.score - other.score) > 1e-9 { return split.score > other.score }
+      if split.rowCount != other.rowCount { return split.rowCount < other.rowCount }
+      return rowLengths(split).lexicographicallyPrecedes(rowLengths(other))
+    }
+    var best: RowSplit?
+    for cuts in 0..<(1 << (count - 1)) {
+      guard let split = RowSplit(cuts: cuts, in: self) else { continue }
+      if let best, !beats(split, best) { continue }
+      best = split
+    }
+    return best
+  }
+}
+
 /// A linear congruential generator, so the sweep covers the same sizes on every run.
 private struct SeededRandom {
   private var state: UInt64
@@ -267,5 +316,11 @@ private struct SeededRandom {
   mutating func next(in range: ClosedRange<Int>) -> Int {
     state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
     return range.lowerBound + Int((state >> 33) % UInt64(range.count))
+  }
+
+  /// A size whose aspect is log-uniform in 1:5...5:1.
+  mutating func nextSize() -> (Int, Int) {
+    let aspect = pow(AspectRatio.limit, Double(next(in: -1_000_000...1_000_000)) / 1_000_000)
+    return aspect < 1 ? (Int(4000 * aspect), 4000) : (4000, Int(4000 / aspect))
   }
 }
