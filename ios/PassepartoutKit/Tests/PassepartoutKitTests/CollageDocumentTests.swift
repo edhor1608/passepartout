@@ -7,7 +7,7 @@ import Testing
 struct CollageDocumentTests {
   @Test func startsWithTheGivenSettingsAndThePhotosInPickOrder() throws {
     var settings = CollageSettings()
-    settings.canvas = .square
+    settings.format = .instagram(.square)
     settings.spacing = CollageSpacing(clamping: 20)
     settings.shape = .square
 
@@ -173,7 +173,7 @@ func collage(
   shape: CollageShape = .original
 ) throws -> CollageDocument {
   var settings = CollageSettings()
-  settings.canvas = canvas
+  settings.format = .instagram(canvas)
   settings.spacing = CollageSpacing(clamping: spacing)
   settings.shape = shape
   let originals = try sizes.map { try stubOriginal(width: $0.0, height: $0.1) }

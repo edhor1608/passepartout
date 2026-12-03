@@ -211,7 +211,7 @@ struct CollageRendererTests {
     var originals: [LoadedOriginal] = []
     for url in urls { originals.append(try await readOriginal(SourceFile(copying: url))) }
     var settings = CollageSettings()
-    settings.canvas = canvas
+    settings.format = .instagram(canvas)
     settings.spacing = CollageSpacing(clamping: spacing)
     return try #require(CollageDocument(originals: originals, settings: settings))
   }
