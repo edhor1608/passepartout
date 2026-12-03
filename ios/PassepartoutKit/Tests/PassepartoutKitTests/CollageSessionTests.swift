@@ -390,6 +390,34 @@ struct CollageSessionTests {
     #expect(second[5, 960].isClose(to: .gray, within: 4))
   }
 
+  /// One 600 x 400 photo on 3:4 at 57 px is a block of 1326 x 884 pixels.
+  @Test func choosingFreiOrSettingItsMarginOnTheSavedCollageReturnsToTheEditor() async throws {
+    let session = try await editingSession([try photo("a")])
+    session.save()
+    await finish(session)
+
+    session.edit { $0.format = .free }
+    #expect(session.phase.label == "editing")
+    session.save()
+    await finish(session)
+    #expect(session.phase.label == "saved")
+
+    session.edit { $0.margin = CollageMargin(clamping: 0) }
+    #expect(session.phase.label == "editing")
+    session.save()
+    await finish(session)
+
+    let sizes = try await recorder.jpegs.map { jpeg in
+      let output = try Pixels(jpeg: jpeg)
+      return PixelSize(width: output.width, height: output.height)
+    }
+    #expect(
+      sizes == [
+        PixelSize(width: 1440, height: 1920), PixelSize(width: 1440, height: 998),
+        PixelSize(width: 1326, height: 884),
+      ])
+  }
+
   @Test func fertigReturnsToStartAndDeletesTheOriginals() async throws {
     let session = try await editingSession([try photo("a"), try photo("b"), try photo("c")])
     session.save()

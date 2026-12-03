@@ -1,12 +1,14 @@
 import Foundation
 
-/// Where each photo goes on the canvas, in canvas pixels.
+/// Where each photo goes on the paper, in output pixels.
 ///
 /// For every document:
 /// - cells keep the document's order, left to right, top to bottom;
 /// - cells in a row share one height and are exactly `spacing` apart, and so are the rows;
-/// - every row starts and ends at the same x, and the block of rows is centred at least
-///   `spacing` from each edge;
+/// - every row starts and ends at the same x;
+/// - on an Instagram canvas the block of rows is centred at least `spacing` from each edge;
+/// - a free collage has the block of its shape canvas, and its paper is that block with exactly
+///   the margin on all four sides;
 /// - every cell is at least 1 pixel wide and high.
 ///
 /// Of all ways to cut the ordered photos into consecutive rows, the layout takes the one with the
@@ -20,6 +22,7 @@ public struct CollageLayout: Sendable {
     public var id: CollagePhoto.ID { photo.id }
   }
 
+  /// The size of the paper.
   public let canvas: PixelSize
   public let cells: [Cell]
 
@@ -35,7 +38,6 @@ public struct CollageLayout: Sendable {
 
   /// The cells of one split of `problem`, which must be the document's.
   init(_ document: CollageDocument, rows problem: RowProblem, split: RowSplit) {
-    let canvas = document.settings.arrangement.size
     let spacing = problem.spacing
     let rows = split.rows(photoCount: problem.count)
     let rowGaps = (rows.count - 1) * spacing
@@ -53,8 +55,21 @@ public struct CollageLayout: Sendable {
       heights = rowHeights(blockWidth: blockWidth)
     }
 
-    let left = (canvas.width - blockWidth) / 2
-    var y = (canvas.height - heights.reduce(0, +) - rowGaps) / 2
+    let blockHeight = heights.reduce(0, +) + rowGaps
+    let canvas: PixelSize
+    let left: Int
+    var y: Int
+    switch document.format {
+    case .instagram(let chosen):
+      canvas = chosen.size
+      left = (canvas.width - blockWidth) / 2
+      y = (canvas.height - blockHeight) / 2
+    case .free:
+      let margin = document.settings.effectiveMargin.px
+      canvas = PixelSize(width: blockWidth + 2 * margin, height: blockHeight + 2 * margin)
+      left = margin
+      y = margin
+    }
     var cells: [Cell] = []
     for (row, height) in zip(rows, heights) {
       let widths = apportion(
