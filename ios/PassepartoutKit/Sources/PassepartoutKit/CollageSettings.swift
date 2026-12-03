@@ -1,7 +1,7 @@
 import Foundation
 
-/// The size of a finished collage. Both sides are at least 1440 pixels, which `CollageLayout`
-/// relies on.
+/// An Instagram size: the paper of a collage, or what a free collage arranges its photos on. Both
+/// sides are at least 1440 pixels, which `CollageLayout` relies on.
 public enum CollageCanvas: CaseIterable, Sendable {
   case portrait3x4
   case square
