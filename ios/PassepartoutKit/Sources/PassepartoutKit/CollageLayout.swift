@@ -28,14 +28,14 @@ public struct CollageLayout: Sendable {
     // The bounds of the canvas, the spacing, the photo count and `AspectRatio` leave a split
     // that fits, and `CollageLayoutTests` sweeps them.
     guard let split = problem.bestSplit() else {
-      preconditionFailure("no row split fits \(problem.aspects) on \(document.canvas.size)")
+      preconditionFailure("no row split fits \(problem.aspects) in \(problem.inner)")
     }
     self.init(document, rows: problem, split: split)
   }
 
   /// The cells of one split of `problem`, which must be the document's.
   init(_ document: CollageDocument, rows problem: RowProblem, split: RowSplit) {
-    let canvas = document.canvas.size
+    let canvas = document.settings.arrangement.size
     let spacing = problem.spacing
     let rows = split.rows(photoCount: problem.count)
     let rowGaps = (rows.count - 1) * spacing

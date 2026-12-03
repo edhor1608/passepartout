@@ -10,8 +10,8 @@ struct CollageStage: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      FormatBar(chosen: document.canvas) { format in
-        withAnimation(.snappy) { session.edit { $0.canvas = format } }
+      FormatBar(chosen: document.format) { format in
+        withAnimation(.snappy) { session.edit { $0.format = format } }
       }
       CollageCanvasView(layout: document.layout, selection: $selection) { id, index in
         session.edit { $0.move(id, to: index) }
@@ -35,16 +35,16 @@ struct CollageStage: View {
 }
 
 private struct FormatBar: View {
-  let chosen: CollageCanvas
-  let choose: (CollageCanvas) -> Void
+  let chosen: CollageFormat
+  let choose: (CollageFormat) -> Void
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
     HStack(spacing: 4) {
       ForEach(CollageCanvas.allCases, id: \.self) { format in
-        let isChosen = format == chosen
+        let isChosen = .instagram(format) == chosen
         Button {
-          choose(format)
+          choose(.instagram(format))
         } label: {
           HStack(spacing: 6) {
             FormatGlyph(format: format)

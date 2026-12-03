@@ -260,7 +260,7 @@ private func rowCounts(_ layout: CollageLayout) -> [Int] {
 
 /// Every guarantee of the `CollageLayout` doc comment that `layout` breaks.
 private func violations(of layout: CollageLayout, for document: CollageDocument) -> [String] {
-  let canvas = document.canvas.size
+  let canvas = document.settings.arrangement.size
   let spacing = document.spacing.px
   guard layout.canvas == canvas else { return ["canvas \(layout.canvas)"] }
   guard layout.cells.map(\.id) == document.photos.map(\.id) else {

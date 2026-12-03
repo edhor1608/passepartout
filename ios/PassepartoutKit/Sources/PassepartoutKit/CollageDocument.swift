@@ -49,14 +49,24 @@ public struct CollageDocument: Equatable, Sendable {
   public private(set) var settings: CollageSettings
   private var nextID = 0
 
-  public var canvas: CollageCanvas {
-    get { settings.canvas }
-    set { settings.canvas = newValue }
+  public var format: CollageFormat {
+    get { settings.format }
+    set { settings.format = newValue }
+  }
+
+  public var freeShape: CollageCanvas {
+    get { settings.freeShape }
+    set { settings.freeShape = newValue }
   }
 
   public var spacing: CollageSpacing {
     get { settings.spacing }
     set { settings.spacing = newValue }
+  }
+
+  public var margin: CollageMargin? {
+    get { settings.margin }
+    set { settings.margin = newValue }
   }
 
   /// The shape all photos share, `nil` when they differ.
