@@ -1001,3 +1001,35 @@ A mutation run over `src/**/*.ts` (609 Stryker mutants plus 33 hand mutants, per
 - Removing `-map_metadata -1` keeps every test green, because FFmpeg 6.1 and 8.0 write no EXIF, XMP, or COM to JPEG output either way. The flag and the metadata test stay as a guard against FFmpeg changing that.
 - The JPEG quality test fails `-q:v 4` (35.93 dB PSNR against a 36.5 dB threshold) but passes `-q:v 2` and `3` (38.52 and 37.17 dB), and with FFmpeg 8.0's default mjpeg `qmin` of 2 `-q:v 1` writes the same bytes as `-q:v 2`.
 - The bundled FFmpeg fallback has no test. On Apple Silicon `ffprobe-static` 3.1.0 ships an x86_64 binary, so the fallback fails with `EBADARCH` without Rosetta.
+
+## 2026-12-04: Write a directory run completely or not at all
+
+### Context
+
+A directory run wrote each export into the output directory as soon as it was rendered. When a
+later image failed, the earlier exports stayed, and the command printed only the error, so the
+user could not tell which files belonged to the failed run.
+
+### Decision
+
+Render every image of a directory run into a staging directory under the system temp directory.
+Copy the exports to their final names only after all renders succeed, and remove the copied
+exports if a later copy fails. The error names the source image that failed.
+
+### Rationale
+
+Staging outside the output directory keeps the output directory clean when a run is interrupted
+during rendering, which is the long phase. An exclusive copy (`COPYFILE_EXCL`) never replaces an
+existing file and works on APFS, exFAT, and FAT32. A hard link fails on FAT32 and exFAT, the usual file
+systems of SD cards and USB sticks, and Bun 1.3 leaves a staging directory there half removed
+because macOS deletes the `._` companion files first.
+
+### Consequences
+
+- A failed directory run leaves no exports, so it can be repeated without duplicates such as
+  `photo-1.jpg`.
+- The temp directory's volume must hold every export of the run until the copy. When it runs out
+  of space, the error names the source image being rendered.
+- A run interrupted while rendering leaves its staging directory in the temp directory. A run
+  interrupted while copying can leave the exports copied so far.
+- File input still writes its single export directly.
