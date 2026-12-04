@@ -227,7 +227,9 @@ struct PhotoFramerTests {
   func decodesAtAJPEGStepWhenItKeepsEnoughDetail(width: Int, height: Int, longEdge: Int) throws {
     let layout = try FrameLayout(
       sourceWidth: width, sourceHeight: height, borderPx: defaultBorderPx)
-    #expect(decodeLongEdge(sourceWidth: width, sourceHeight: height, layout: layout) == longEdge)
+    let render = PixelSize(width: layout.renderWidth, height: layout.renderHeight)
+    let source = PixelSize(width: width, height: height)
+    #expect(decodeLongEdge(source: source, crop: layout.sourceCrop, size: render) == longEdge)
   }
 
   @Test func rejectsAFileImageIOCannotRead() async throws {
@@ -272,24 +274,6 @@ struct PhotoFramerTests {
         else { return nil }
         return "\(prefix):\(name)"
       })
-  }
-
-  private enum StartOfFrame: UInt8 {
-    case baseline = 0xC0, extendedSequential, progressive, lossless
-  }
-
-  private let startOfScan: UInt8 = 0xDA
-
-  private func firstFrameMarker(_ jpeg: Data) -> StartOfFrame? {
-    let bytes = [UInt8](jpeg)
-    var index = 2
-    while index + 3 < bytes.count, bytes[index] == 0xFF {
-      let marker = bytes[index + 1]
-      if marker == startOfScan { return nil }
-      if let frame = StartOfFrame(rawValue: marker) { return frame }
-      index += 2 + (Int(bytes[index + 2]) << 8 | Int(bytes[index + 3]))
-    }
-    return nil
   }
 }
 
