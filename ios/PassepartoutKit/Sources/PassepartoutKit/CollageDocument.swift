@@ -69,6 +69,13 @@ public struct CollageDocument: Equatable, Sendable {
     set { settings.margin = newValue }
   }
 
+  /// Sets the margin from the "Rand" slider. A value equal to the margin that follows the spacing
+  /// keeps it following, so a step that changes nothing does not tie it to the spacing of now.
+  public mutating func setMargin(_ margin: CollageMargin) {
+    guard settings.margin != nil || margin != settings.effectiveMargin else { return }
+    settings.margin = margin
+  }
+
   /// The shape all photos share, `nil` when they differ.
   public var uniformShape: CollageShape? {
     let shape = photos.first?.shape

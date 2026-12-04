@@ -156,6 +156,24 @@ struct CollageDocumentTests {
   }
 }
 
+extension CollageDocumentTests {
+  /// A VoiceOver step down at spacing 0 asks for -1 px, which clamps to the 0 px the margin
+  /// already follows. That must not tie the margin to 0 for good.
+  @Test func aMarginEqualToTheFollowedSpacingKeepsFollowing() throws {
+    var document = try collage([(600, 400)], spacing: 0)
+    let unchanged = document
+
+    document.setMargin(CollageMargin(clamping: -1))
+    #expect(document == unchanged)
+    #expect(document.margin == nil)
+
+    document.setMargin(CollageMargin(clamping: 40))
+    #expect(document.margin?.px == 40)
+    document.setMargin(CollageMargin(clamping: 0))
+    #expect(document.margin?.px == 0)
+  }
+}
+
 func stubOriginal(width: Int, height: Int) throws -> LoadedOriginal {
   LoadedOriginal(
     file: SourceFile(

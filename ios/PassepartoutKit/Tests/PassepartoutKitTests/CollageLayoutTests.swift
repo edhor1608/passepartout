@@ -104,6 +104,7 @@ struct CollageLayoutTests {
 
     #expect(layout.dropIndex(x: 1000, y: 300) == 1)
     #expect(layout.dropIndex(x: 1400, y: 300) == nil)
+    #expect(layout.dropIndex(x: 300, y: 1400) == nil)
   }
 
   @Test func tiesGoToFewerRowsThenToLargerPhotosFirst() throws {
