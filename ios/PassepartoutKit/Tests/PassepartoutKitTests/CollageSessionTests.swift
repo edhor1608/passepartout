@@ -279,7 +279,7 @@ struct CollageSessionTests {
     let session = try await editingSession([
       try photo("a"), try photo("b", width: 400, height: 600),
     ])
-    session.edit { $0.canvas = .square }
+    session.edit { $0.format = .instagram(.square) }
 
     session.save()
     #expect(session.phase.label == "saving")
@@ -299,7 +299,7 @@ struct CollageSessionTests {
     let rendered = try #require(session.phase.document)
     let another = try photo("x")
     await recorder.onFirstSave {
-      session.edit { $0.canvas = .square }
+      session.edit { $0.format = .instagram(.square) }
       session.save()
       session.close()
       session.openPicker()
@@ -372,7 +372,7 @@ struct CollageSessionTests {
     await finish(session)
     #expect(session.phase.label == "saved")
 
-    session.edit { $0.canvas = .portrait3x4 }
+    session.edit { $0.format = .instagram(.portrait3x4) }
     #expect(session.phase.label == "saved")
 
     session.edit { $0.spacing = CollageSpacing(clamping: 0) }
@@ -388,6 +388,34 @@ struct CollageSessionTests {
     let second = try Pixels(jpeg: jpegs[1])
     #expect(first[5, 960].isClose(to: .white, within: 4))
     #expect(second[5, 960].isClose(to: .gray, within: 4))
+  }
+
+  /// One 600 x 400 photo on 3:4 at 57 px is a block of 1326 x 884 pixels.
+  @Test func choosingFreiOrSettingItsMarginOnTheSavedCollageReturnsToTheEditor() async throws {
+    let session = try await editingSession([try photo("a")])
+    session.save()
+    await finish(session)
+
+    session.edit { $0.format = .free }
+    #expect(session.phase.label == "editing")
+    session.save()
+    await finish(session)
+    #expect(session.phase.label == "saved")
+
+    session.edit { $0.margin = CollageMargin(clamping: 0) }
+    #expect(session.phase.label == "editing")
+    session.save()
+    await finish(session)
+
+    let sizes = try await recorder.jpegs.map { jpeg in
+      let output = try Pixels(jpeg: jpeg)
+      return PixelSize(width: output.width, height: output.height)
+    }
+    #expect(
+      sizes == [
+        PixelSize(width: 1440, height: 1920), PixelSize(width: 1440, height: 998),
+        PixelSize(width: 1326, height: 884),
+      ])
   }
 
   @Test func fertigReturnsToStartAndDeletesTheOriginals() async throws {
@@ -417,7 +445,7 @@ struct CollageSessionTests {
 
   @Test func canvasSpacingAndTheAllPhotosShapeAreRememberedForTheNextCollage() async throws {
     let first = try await editingSession([try photo("a"), try photo("b")])
-    first.edit { $0.canvas = .landscape3x2 }
+    first.edit { $0.format = .instagram(.landscape3x2) }
     first.edit { $0.spacing = CollageSpacing(clamping: 20) }
     first.edit { $0.setShape(.square, of: nil) }
     first.close()
@@ -425,9 +453,24 @@ struct CollageSessionTests {
     let second = try await editingSession([try photo("c"), try photo("d")])
 
     let document = try #require(second.phase.document)
-    #expect(document.canvas == .landscape3x2)
+    #expect(document.format == .instagram(.landscape3x2))
     #expect(document.spacing.px == 20)
     #expect(document.photos.allSatisfy { $0.shape == .square })
+  }
+
+  @Test func theFreeFormatItsShapeAndTheMarginAreRememberedForTheNextCollage() async throws {
+    let first = try await editingSession([try photo("a"), try photo("b")])
+    first.edit { $0.format = .free }
+    first.edit { $0.freeShape = .landscape3x2 }
+    first.edit { $0.margin = CollageMargin(clamping: 200) }
+    first.close()
+
+    let second = try await editingSession([try photo("c"), try photo("d")])
+
+    let document = try #require(second.phase.document)
+    #expect(document.format == .free)
+    #expect(document.freeShape == .landscape3x2)
+    #expect(document.margin?.px == 200)
   }
 
   @Test func orderAndSinglePhotoShapesAreNotRemembered() async throws {
@@ -474,7 +517,7 @@ struct CollageSessionTests {
     start.retryLoading()
     start.openPickerForMore()
     start.save()
-    start.edit { $0.canvas = .square }
+    start.edit { $0.format = .instagram(.square) }
     start.close()
     start.appBecameActive()
     #expect(start.phase.label == "start")
@@ -800,7 +843,7 @@ struct CollageSessionTests {
     let document = try #require(session.phase.document)
 
     session.openPickerForMore()
-    session.edit { $0.canvas = .square }
+    session.edit { $0.format = .instagram(.square) }
     session.save()
     session.openPicker()
     session.openPickerForMore()
@@ -814,7 +857,7 @@ struct CollageSessionTests {
     session.openPickerForMore()
     session.pick([held])
     try await waitUntil { held.loads == 1 }
-    session.edit { $0.canvas = .square }
+    session.edit { $0.format = .instagram(.square) }
     session.save()
     session.openPicker()
     session.openPickerForMore()

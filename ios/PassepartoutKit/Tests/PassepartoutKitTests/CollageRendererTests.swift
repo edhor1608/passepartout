@@ -68,6 +68,38 @@ struct CollageRendererTests {
     }
   }
 
+  /// Two 3:2 photos on the 1:1 canvas at 40 px are a block of 990 x 1360 pixels, so the paper
+  /// with a margin of 100 is higher than the canvas.
+  @Test func rendersAFreeCollageAtThePaperSizeWithItsMargin() async throws {
+    var document = try await loadedCollage(
+      [try solid(.red, width: 600, height: 400), try solid(.blue, width: 600, height: 400)],
+      canvas: .square, spacing: 40)
+    document.freeShape = .square
+    document.format = .free
+    document.margin = CollageMargin(clamping: 100)
+
+    let output = try Pixels(jpeg: try await renderCollage(document))
+
+    // Required, because the points below lie outside a paper of another size.
+    try #require(
+      PixelSize(width: output.width, height: output.height) == PixelSize(width: 1190, height: 1560))
+    let rects = document.layout.cells.map(\.rect)
+    #expect(
+      rects == [
+        PixelRect(x: 100, y: 100, width: 990, height: 660),
+        PixelRect(x: 100, y: 800, width: 990, height: 660),
+      ])
+    for (rect, color) in zip(rects, [RGB.red, .blue]) {
+      for point in inner(rect, inset: 3) {
+        #expect(output[point].isClose(to: color, within: 12), "\(rect) at \(point)")
+      }
+    }
+    let white = [(96, 430), (1093, 430), (595, 96), (595, 780), (595, 1463), (0, 0), (1189, 1559)]
+    for point in white {
+      #expect(output[point].isClose(to: .white, within: 4), "\(point)")
+    }
+  }
+
   @Test(arguments: 1...8)
   func appliesTheExifOrientation(orientation: Int) async throws {
     let stored = try makeImage(width: 300, height: 200) { context in
@@ -211,7 +243,7 @@ struct CollageRendererTests {
     var originals: [LoadedOriginal] = []
     for url in urls { originals.append(try await readOriginal(SourceFile(copying: url))) }
     var settings = CollageSettings()
-    settings.canvas = canvas
+    settings.format = .instagram(canvas)
     settings.spacing = CollageSpacing(clamping: spacing)
     return try #require(CollageDocument(originals: originals, settings: settings))
   }

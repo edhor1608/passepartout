@@ -49,14 +49,31 @@ public struct CollageDocument: Equatable, Sendable {
   public private(set) var settings: CollageSettings
   private var nextID = 0
 
-  public var canvas: CollageCanvas {
-    get { settings.canvas }
-    set { settings.canvas = newValue }
+  public var format: CollageFormat {
+    get { settings.format }
+    set { settings.format = newValue }
+  }
+
+  public var freeShape: CollageCanvas {
+    get { settings.freeShape }
+    set { settings.freeShape = newValue }
   }
 
   public var spacing: CollageSpacing {
     get { settings.spacing }
     set { settings.spacing = newValue }
+  }
+
+  public var margin: CollageMargin? {
+    get { settings.margin }
+    set { settings.margin = newValue }
+  }
+
+  /// Sets the margin from the "Rand" slider. A value equal to the margin that follows the spacing
+  /// keeps it following, so a step that changes nothing does not tie it to the spacing of now.
+  public mutating func setMargin(_ margin: CollageMargin) {
+    guard settings.margin != nil || margin != settings.effectiveMargin else { return }
+    settings.margin = margin
   }
 
   /// The shape all photos share, `nil` when they differ.

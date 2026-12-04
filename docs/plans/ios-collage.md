@@ -44,18 +44,29 @@ must never move the screen.
 - **Late results.** Every phase change goes through `enter`, which counts runs and abandons the transfer in flight.
   A load checks the count after each `await`, and it reads and writes its queue through the phase, so a stale
   write cannot bring a loading phase back. Nothing leaves `saving` but the save's own result.
-- **Settings** (canvas, spacing, all-photos shape) are written on every edit that changes them and read when the
-  next collage opens. Order and single-photo shapes belong to one collage.
+- **Settings** (format, free shape, spacing, margin, all-photos shape) are written on every edit that changes them
+  and read when the next collage opens. Order and single-photo shapes belong to one collage.
 - **"Erneut versuchen" reloads the same pick.** The saved file is named `Collage-passepartout.jpg`.
 - **The shell holds `beginBackgroundTask` while saving** (`SaveKeepAlive`); the kit stays UIKit-free.
 - **Three formats.** 3:4 (1440x1920), 1:1 (1440x1440) and 3:2 (2160x1440); 3:4 and 3:2 are the single-photo
   targets of `CONTEXT.md`. 4:5 is gone. A stored `"4:5"` is an unknown name now and gives the field's default,
   3:4, like any other unknown value, so there is no compatibility code.
+- **A fourth format, "Frei", cuts the paper to the photos.** Users want to set the outer white on its own, and on
+  an Instagram canvas it is whatever the block leaves over. "Frei" arranges the photos on one of the three canvases
+  (hoch 3:4, quadratisch 1:1, quer 3:2) exactly as that format does at the same spacing, then makes the paper the
+  block plus a margin of 0 to 300 px on all four sides. The paper is no Instagram size, which the product owner
+  accepts. The margin follows the spacing until the "Rand" slider moves once, so it is an optional value and `nil`
+  means "follows". `CollageFormat` is `.instagram(CollageCanvas)` or `.free`. The shape is a setting of its own
+  and not a payload of `.free`, so it survives a visit to 3:4 and is stored whichever format was chosen last. The
+  format keeps the key `collage.canvas` with the new value `"free"`, so older values load without compatibility
+  code. In the editor the chosen "Frei" entry is a menu for the shape, which costs the paper no height, and "Rand"
+  is a second slider that shows only in "Frei". A step that lands on the margin it already follows keeps it
+  following (`CollageDocument.setMargin`), so a VoiceOver step at spacing 0 does not tie it to 0.
 - **The editor is one screen that never scrolls.** "Abbrechen" and "Sichern" sit in the navigation bar, whose
   centre shows "Sichert …" and "Gesichert". The stage takes the height that is left, with the format glyphs on it
   directly above the paper. The paper sits at the top of the stage and the free height below it, so the glyphs
-  stay put when the format changes. One inspector below holds the spacing and one shape row: it sets all photos
-  while none is selected and the selected photo otherwise. `CollageDocument.shape(of:)` and `setShape(_:of:)` own
+  stay put when the format changes. One inspector below holds the spacing, in "Frei" the margin, and one shape
+  row: it sets all photos while none is selected and the selected photo otherwise. `CollageDocument.shape(of:)` and `setShape(_:of:)` own
   that rule; only the all-photos case writes the settings. Text grows up to `accessibility1`.
 - **Reorder by dragging in the collage, committed on the drop.** The layout stays still while the finger is down
   and the target photo is marked. A justified layout re-cuts its rows on every reorder, so a live reflow would
@@ -160,6 +171,8 @@ Each unit's tests ran red against stubs before the code existed (`swift test --p
 | Row search against the scan over every split        | 8 failed against "the first split that fits"    | 102 in all suites |
 | Appending to a document                             | 3 of 3 new tests failed                         | 105 in all suites |
 | Adding photos in the session                        | 14 of 15 new tests failed                       | 120 in all suites |
+| Free format, its shape and margin in the settings   | 7 failed against a store without the new keys   | 130 in all suites |
+| Free layout, its render and its save                | 8 of 8 failed against the uncut layout          | 137 in all suites |
 
 The fix round then deleted two settings tests that restated other ones, which leaves 101 tests in 10 suites.
 
@@ -214,6 +227,22 @@ Seven hand mutants ran against the add flow. One survived at first: without the 
 both late-result tests passed whenever the next load finished first. They now hold the next load open while the
 late result arrives.
 
+### The free format
+
+Seven hand mutants ran against the collage suites and each failed a test: the block one pixel off the margin, the
+paper one margin too low, a margin that ignores the spacing, an unset margin left in the store, a free collage
+arranged on 3:4 whatever its shape, a stored margin cut at 150, and a free shape that is not stored.
+
+iPhone SE, 667 pt high: the status and navigation bar take 64 pt, the format bar with the stage's spacing and
+padding 60 pt, and the inspector 168 pt with "Rand" or 120 pt without. So 375 pt stay for the paper in "Frei" and
+423 pt otherwise, and the stage takes what is left, so nothing scrolls. The four format entries need about 310 of
+the 351 pt at the default text size. `ViewThatFits` drops the glyphs when they do not fit, which leaves about
+290 pt at `accessibility1`.
+
+`make -C ios lint test build` at the end: lint clean, 137 tests in 10 suites on the Mac, app build without
+warnings. The editor with "Frei" did not run on a simulator in this round, so the widths above are arithmetic from
+the font sizes and the menu on "Frei" is unseen.
+
 ## Lessons
 
 - Run the red phase for real. Against an empty layout two tests passed, which would have stayed hollow.
@@ -230,5 +259,7 @@ late result arrives.
   is "the same" only if it keeps that order and proves what it skips.
 - Profile again after the big win. With the scan gone, a tie comparison that built four arrays was most of the
   time left.
+- A test that reads pixels must require the image size first. Against the uncut layout the free render test read
+  below a 1440 px image and crashed the run, which hid every other red result.
 - A write that does nothing in most phases can hide a missing guard. A late-result test must keep the next load
   in flight while the late result arrives.

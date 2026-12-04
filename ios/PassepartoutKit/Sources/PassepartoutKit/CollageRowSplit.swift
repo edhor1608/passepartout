@@ -9,7 +9,7 @@ struct RowProblem {
   private let prefixSums: [Double]
 
   init(_ document: CollageDocument) {
-    let canvas = document.canvas.size
+    let canvas = document.settings.arrangement.size
     let spacing = document.spacing.px
     let aspects = document.photos.map(\.cellAspect.value)
     var running = 0.0

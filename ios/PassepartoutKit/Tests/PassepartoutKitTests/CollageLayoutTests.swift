@@ -44,6 +44,69 @@ struct CollageLayoutTests {
       ])
   }
 
+  /// On the 1:1 canvas the four squares are a block of 1326 x 1325 pixels.
+  @Test(arguments: [(nil, 57), (0, 0), (200, 200)] as [(Int?, Int)])
+  func aFreeCollageIsCutToThePhotosPlusTheMargin(margin: Int?, px: Int) throws {
+    let document = free(
+      try collage(Array(repeating: (1000, 1000), count: 4), canvas: .square, spacing: 57),
+      margin: margin)
+
+    #expect(document.layout.canvas == PixelSize(width: 1326 + 2 * px, height: 1325 + 2 * px))
+    #expect(
+      rects(document) == [
+        PixelRect(x: px, y: px, width: 635, height: 634),
+        PixelRect(x: px + 692, y: px, width: 634, height: 634),
+        PixelRect(x: px, y: px + 691, width: 635, height: 634),
+        PixelRect(x: px + 692, y: px + 691, width: 634, height: 634),
+      ])
+  }
+
+  @Test func theMarginOfAFreeCollageFollowsTheSpacingUntilItIsSet() throws {
+    var document = free(
+      try collage(Array(Self.realistic.prefix(5)), canvas: .portrait3x4, spacing: 20), margin: nil)
+    #expect(margins(of: document.layout) == [20, 20, 20, 20])
+
+    document.spacing = CollageSpacing(clamping: 150)
+    #expect(margins(of: document.layout) == [150, 150, 150, 150])
+
+    document.margin = CollageMargin(clamping: 0)
+    document.spacing = CollageSpacing(clamping: 30)
+    #expect(margins(of: document.layout) == [0, 0, 0, 0])
+  }
+
+  @Test(arguments: CollageCanvas.allCases, spacings)
+  func aFreeCollageHasTheCellsOfItsShapeCanvasMovedToTheMargin(
+    shape: CollageCanvas, spacing: Int
+  ) throws {
+    for count in 1...Self.realistic.count {
+      let onCanvas = try collage(
+        Array(Self.realistic.prefix(count)), canvas: shape, spacing: spacing)
+      let cells = rects(onCanvas)
+      let first = try #require(cells.first)
+      for margin in [nil, 0, 300] {
+        let px = margin ?? spacing
+        let moved = cells.map { rect in
+          PixelRect(
+            x: rect.x - first.x + px, y: rect.y - first.y + px, width: rect.width,
+            height: rect.height)
+        }
+        #expect(rects(free(onCanvas, margin: margin)) == moved, "\(count) photos, \(px) px")
+      }
+    }
+  }
+
+  /// At margin 0 the paper of the four squares ends at x 1326, inside the 1:1 canvas.
+  @Test func aDropBesideTheCutPaperTakesNoPlace() throws {
+    let layout = free(
+      try collage(Array(repeating: (1000, 1000), count: 4), canvas: .square, spacing: 57),
+      margin: 0
+    ).layout
+
+    #expect(layout.dropIndex(x: 1000, y: 300) == 1)
+    #expect(layout.dropIndex(x: 1400, y: 300) == nil)
+    #expect(layout.dropIndex(x: 300, y: 1400) == nil)
+  }
+
   @Test func tiesGoToFewerRowsThenToLargerPhotosFirst() throws {
     let twoSquares = try collage([(800, 800), (800, 800)], canvas: .square, spacing: 0)
     #expect(
@@ -167,9 +230,24 @@ struct CollageLayoutTests {
 
     for sizes in [tall, wide, alternating, beyondTheLimit, scattered, Self.realistic] {
       for count in 1...limit {
-        let document = try collage(Array(sizes.prefix(count)), canvas: canvas, spacing: spacing)
+        let onCanvas = try collage(Array(sizes.prefix(count)), canvas: canvas, spacing: spacing)
+        let cut = [nil, 0, 300].map { free(onCanvas, margin: $0) }
+        for document in [onCanvas] + cut {
+          let found = violations(of: document.layout, for: document)
+          #expect(found.isEmpty, "\(Array(sizes.prefix(count))) \(document.settings): \(found)")
+        }
+      }
+    }
+  }
+
+  @Test(arguments: CollageCanvas.allCases)
+  func everyMarginOfAFreeCollageIsExactOnAllFourSides(shape: CollageCanvas) throws {
+    for count in [1, 7, 16] {
+      let onCanvas = try collage(Array(Self.realistic.prefix(count)), canvas: shape, spacing: 57)
+      for margin in CollageMargin.range {
+        let document = free(onCanvas, margin: margin)
         let found = violations(of: document.layout, for: document)
-        #expect(found.isEmpty, "\(Array(sizes.prefix(count))): \(found)")
+        #expect(found.isEmpty, "\(count) photos, margin \(margin): \(found)")
       }
     }
   }
@@ -258,11 +336,30 @@ private func rowCounts(_ layout: CollageLayout) -> [Int] {
   rows(layout).map(\.count)
 }
 
+/// The same collage as a free one that arranges its photos on the same canvas.
+private func free(_ document: CollageDocument, margin: Int?) -> CollageDocument {
+  var free = document
+  free.freeShape = document.settings.arrangement
+  free.format = .free
+  free.margin = margin.map(CollageMargin.init(clamping:))
+  return free
+}
+
+/// The white left of, above, right of and below the block of rows.
+private func margins(of layout: CollageLayout) -> [Int] {
+  let rects = layout.cells.map(\.rect)
+  guard let first = rects.first, let last = rects.last,
+    let right = rects.map({ $0.x + $0.width }).max()
+  else { return [] }
+  return [
+    first.x, first.y, layout.canvas.width - right, layout.canvas.height - last.y - last.height,
+  ]
+}
+
 /// Every guarantee of the `CollageLayout` doc comment that `layout` breaks.
 private func violations(of layout: CollageLayout, for document: CollageDocument) -> [String] {
-  let canvas = document.canvas.size
+  let canvas = layout.canvas
   let spacing = document.spacing.px
-  guard layout.canvas == canvas else { return ["canvas \(layout.canvas)"] }
   guard layout.cells.map(\.id) == document.photos.map(\.id) else {
     return ["order \(layout.cells.map(\.id))"]
   }
@@ -291,11 +388,18 @@ private func violations(of layout: CollageLayout, for document: CollageDocument)
   let margins = (
     left: left, right: canvas.width - right, top: top, bottom: canvas.height - bottom
   )
-  if min(margins.left, margins.right, margins.top, margins.bottom) < spacing {
-    found.append("inside the border \(margins)")
-  }
-  if abs(margins.left - margins.right) > 1 || abs(margins.top - margins.bottom) > 1 {
-    found.append("off centre \(margins)")
+  switch document.format {
+  case .instagram(let chosen):
+    if canvas != chosen.size { found.append("canvas \(canvas)") }
+    if min(margins.left, margins.right, margins.top, margins.bottom) < spacing {
+      found.append("inside the border \(margins)")
+    }
+    if abs(margins.left - margins.right) > 1 || abs(margins.top - margins.bottom) > 1 {
+      found.append("off centre \(margins)")
+    }
+  case .free:
+    let margin = document.settings.effectiveMargin.px
+    if margins != (margin, margin, margin, margin) { found.append("margin \(margins)") }
   }
   return found
 }

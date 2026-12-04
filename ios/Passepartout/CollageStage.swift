@@ -10,9 +10,10 @@ struct CollageStage: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      FormatBar(chosen: document.canvas) { format in
-        withAnimation(.snappy) { session.edit { $0.canvas = format } }
-      }
+      FormatBar(
+        chosen: document.format, freeShape: document.freeShape,
+        choose: { format in reformat { $0.format = format } },
+        arrange: { shape in reformat { $0.freeShape = shape } })
       CollageCanvasView(layout: document.layout, selection: $selection) { id, index in
         session.edit { $0.move(id, to: index) }
       }
@@ -32,54 +33,117 @@ struct CollageStage: View {
     .contentShape(.rect)
     .onTapGesture { selection = nil }
   }
+
+  /// A change of format also resizes the inspector, which the transaction above does not reach.
+  private func reformat(_ change: (inout CollageDocument) -> Void) {
+    withAnimation(reduceMotion ? nil : .snappy) { session.edit(change) }
+  }
 }
 
 private struct FormatBar: View {
-  let chosen: CollageCanvas
-  let choose: (CollageCanvas) -> Void
+  let chosen: CollageFormat
+  let freeShape: CollageCanvas
+  let choose: (CollageFormat) -> Void
+  let arrange: (CollageCanvas) -> Void
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    HStack(spacing: 4) {
-      ForEach(CollageCanvas.allCases, id: \.self) { format in
-        let isChosen = format == chosen
-        Button {
-          choose(format)
-        } label: {
-          HStack(spacing: 6) {
-            FormatGlyph(format: format)
-            Text(format.label)
-          }
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-          .padding(.horizontal, 12)
-          .frame(height: 32)
-          .background(
-            isChosen ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: .capsule
-          )
-          .frame(minHeight: 44)
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(format.spokenName)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-      }
+    // With larger text, four entries with glyphs are wider than an iPhone SE.
+    ViewThatFits(in: .horizontal) {
+      entries(showGlyphs: true)
+      entries(showGlyphs: false)
     }
     .opacity(isEnabled ? 1 : 0.4)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Format")
   }
+
+  private func entries(showGlyphs: Bool) -> some View {
+    HStack(spacing: 4) {
+      ForEach(CollageFormat.allCases, id: \.self) { format in
+        entry(format, showsGlyph: showGlyphs)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func entry(_ format: CollageFormat, showsGlyph: Bool) -> some View {
+    let isChosen = format == chosen
+    let label = FormatLabel(
+      format: format, freeShape: freeShape, isChosen: isChosen, showsGlyph: showsGlyph)
+    if format == .free, isChosen {
+      // The chosen "Frei" opens how it arranges the photos, which costs the paper no height.
+      Menu {
+        Picker("Anordnung", selection: Binding(get: { freeShape }, set: { arrange($0) })) {
+          ForEach(CollageCanvas.allCases, id: \.self) { shape in
+            Label(shape.arrangementLabel, systemImage: shape.arrangementSymbol).tag(shape)
+          }
+        }
+      } label: {
+        label
+      }
+      .menuOrder(.fixed)
+      .accessibilityLabel(format.spokenName)
+      .accessibilityValue("Anordnung \(freeShape.arrangementLabel)")
+      .accessibilityAddTraits(.isSelected)
+    } else {
+      Button {
+        choose(format)
+      } label: {
+        label
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(format.spokenName)
+      .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+  }
 }
 
-/// The outline of a canvas, every format drawn with the same area.
-private struct FormatGlyph: View {
-  let format: CollageCanvas
+private struct FormatLabel: View {
+  let format: CollageFormat
+  let freeShape: CollageCanvas
+  let isChosen: Bool
+  let showsGlyph: Bool
 
   var body: some View {
-    let size = format.size
+    HStack(spacing: 6) {
+      if showsGlyph { FormatGlyph(format: format, freeShape: freeShape) }
+      Text(format.label)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+      if format == .free, isChosen {
+        Image(systemName: "chevron.down")
+          .font(.caption2.weight(.bold))
+      }
+    }
+    .font(.subheadline.weight(.medium))
+    .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+    .padding(.horizontal, 12)
+    .frame(height: 32)
+    .background(
+      isChosen ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: .capsule
+    )
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
+}
+
+/// The outline of the canvas a format arranges the photos on, every one drawn with the same
+/// area. Dashed for "Frei", whose paper has no fixed size.
+private struct FormatGlyph: View {
+  let format: CollageFormat
+  let freeShape: CollageCanvas
+
+  var body: some View {
+    let (canvas, dash): (CollageCanvas, [CGFloat]) =
+      switch format {
+      case .instagram(let canvas): (canvas, [])
+      case .free: (freeShape, [3, 2])
+      }
+    let size = canvas.size
     let stretch = (CGFloat(size.width) / CGFloat(size.height)).squareRoot()
     RoundedRectangle(cornerRadius: 2)
-      .strokeBorder(lineWidth: 1.5)
+      .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: dash))
       .frame(width: 16 * stretch, height: 16 / stretch)
   }
 }
