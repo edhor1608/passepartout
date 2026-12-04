@@ -985,3 +985,19 @@ TLA+ checks every interleaving within the bounds: two picks and three task reque
 
 - A change to `FramingSession`, `BatchKeepAlive`, the scene-phase handler or the session calls in `FramingScreen` needs the model updated in the same change. The `verify-batch-queue` skill describes how.
 - The model found a fourth lost stop: a task expiry handled after the runner ended, but before `followSession()` released the task, called `pause()` while nothing ran. `pause()` now also pauses while photos are queued, and only `resume`, `add` and `retryFailed` lift a pause. If `followSession()` released the task first, its expiry was dropped; `BatchKeepAlive` now pauses on every expiry of a task it no longer holds, since only tasks it kept get the handler.
+
+## 2026-11-28: Keep tests by mutation evidence
+
+### Context
+
+A mutation run over `src/**/*.ts` (609 Stryker mutants plus 33 hand mutants, per-test kill data) showed that the six layout example tests and two output-path unit tests killed no mutant that another test missed. It also showed user-visible gaps: EXIF orientation 5, 7, and 8, little-endian EXIF, EXIF after other segments, landscape center crop, custom `--border-px`, JPEG quality, and directory input with `.jpeg`, `.tif`, and `.tiff`.
+
+### Decision
+
+`tests/prepare_image_layout.test.ts` checks the layout rules from `CONTEXT.md` as invariants over 2023 sources instead of six pinned layouts. Integration tests cover each gap above. The parity fixture stays as the Swift contract, and the output-path tests that guard no-overwrite and directory rejection stay.
+
+### Consequences
+
+- Removing `-map_metadata -1` keeps every test green, because FFmpeg 6.1 and 8.0 write no EXIF, XMP, or COM to JPEG output either way. The flag and the metadata test stay as a guard against FFmpeg changing that.
+- The JPEG quality test fails `-q:v 4` (35.93 dB PSNR against a 36.5 dB threshold) but passes `-q:v 2` and `3` (38.52 and 37.17 dB), and with FFmpeg 8.0's default mjpeg `qmin` of 2 `-q:v 1` writes the same bytes as `-q:v 2`.
+- The bundled FFmpeg fallback has no test. On Apple Silicon `ffprobe-static` 3.1.0 ships an x86_64 binary, so the fallback fails with `EBADARCH` without Rosetta.
