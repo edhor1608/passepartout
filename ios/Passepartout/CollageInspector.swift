@@ -19,9 +19,12 @@ struct CollageInspector: View {
         session.edit { $0.spacing = CollageSpacing(clamping: px) }
       }
       if document.format == .free {
-        // Shows the spacing it follows until this sets it for the first time.
-        pixelRow("Rand", px: document.settings.effectiveMargin.px, range: CollageMargin.range) {
-          px in session.edit { $0.margin = CollageMargin(clamping: px) }
+        let margin = document.settings.effectiveMargin.px
+        pixelRow(
+          "Rand", px: margin, range: CollageMargin.range,
+          spokenValue: document.margin == nil ? "\(margin) Pixel, folgt dem Abstand" : nil
+        ) { px in
+          session.edit { $0.setMargin(CollageMargin(clamping: px)) }
         }
       }
       shapeRow
@@ -32,7 +35,8 @@ struct CollageInspector: View {
 
   /// A slider over whole pixels. `set` takes any value and clamps it.
   private func pixelRow(
-    _ title: String, px: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void
+    _ title: String, px: Int, range: ClosedRange<Int>, spokenValue: String? = nil,
+    set: @escaping (Int) -> Void
   ) -> some View {
     HStack(spacing: 12) {
       // As wide as the longer of the two titles, so both sliders start at the same x.
@@ -47,7 +51,7 @@ struct CollageInspector: View {
       ) {
         Text(title)
       }
-      .accessibilityValue("\(px) Pixel")
+      .accessibilityValue(spokenValue ?? "\(px) Pixel")
       // Without a `step` VoiceOver would move the slider by a tenth of its range.
       .accessibilityAdjustableAction { direction in
         switch direction {

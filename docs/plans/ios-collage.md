@@ -60,12 +60,13 @@ must never move the screen.
   and not a payload of `.free`, so it survives a visit to 3:4 and is stored whichever format was chosen last. The
   format keeps the key `collage.canvas` with the new value `"free"`, so older values load without compatibility
   code. In the editor the chosen "Frei" entry is a menu for the shape, which costs the paper no height, and "Rand"
-  is a second slider that shows only in "Frei".
+  is a second slider that shows only in "Frei". A step that lands on the margin it already follows keeps it
+  following (`CollageDocument.setMargin`), so a VoiceOver step at spacing 0 does not tie it to 0.
 - **The editor is one screen that never scrolls.** "Abbrechen" and "Sichern" sit in the navigation bar, whose
   centre shows "Sichert …" and "Gesichert". The stage takes the height that is left, with the format glyphs on it
   directly above the paper. The paper sits at the top of the stage and the free height below it, so the glyphs
-  stay put when the format changes. One inspector below holds the spacing and one shape row: it sets all photos
-  while none is selected and the selected photo otherwise. `CollageDocument.shape(of:)` and `setShape(_:of:)` own
+  stay put when the format changes. One inspector below holds the spacing, in "Frei" the margin, and one shape
+  row: it sets all photos while none is selected and the selected photo otherwise. `CollageDocument.shape(of:)` and `setShape(_:of:)` own
   that rule; only the all-photos case writes the settings. Text grows up to `accessibility1`.
 - **Reorder by dragging in the collage, committed on the drop.** The layout stays still while the finger is down
   and the target photo is marked. A justified layout re-cuts its rows on every reorder, so a live reflow would
