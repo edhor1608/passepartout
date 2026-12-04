@@ -21,7 +21,13 @@ struct CollageStage: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       // Every edit reflows the collage here, also a drop, whose reset transaction cannot read
       // the environment. The lifted photo still follows the finger, which no animation drives.
-      .transaction { if reduceMotion { $0.animation = nil } }
+      .transaction {
+        // `disablesAnimations` also stops the lift's own `.animation` further down.
+        if reduceMotion {
+          $0.animation = nil
+          $0.disablesAnimations = true
+        }
+      }
     }
     .padding([.horizontal, .bottom], 12)
     .contentShape(.rect)

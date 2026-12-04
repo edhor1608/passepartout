@@ -53,6 +53,8 @@ final class OriginalTransfer {
     var unchanged = Duration.zero
     while !handover.isFinished {
       try? await Task.sleep(for: poll)
+      // The handover can finish while this sleeps, and a fraction after that is stale.
+      guard !handover.isFinished else { return }
       guard progress.fractionCompleted == fraction else {
         fraction = progress.fractionCompleted
         unchanged = .zero
