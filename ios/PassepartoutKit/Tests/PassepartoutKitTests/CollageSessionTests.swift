@@ -402,7 +402,10 @@ struct CollageSessionTests {
     await finish(session)
     #expect(session.phase.label == "saved")
 
-    session.edit { $0.margin = CollageMargin(clamping: 0) }
+    session.edit {
+      $0.setMarginLinked(false)
+      $0.setMargin(CollageMargin(clamping: 0))
+    }
     #expect(session.phase.label == "editing")
     session.save()
     await finish(session)
@@ -878,6 +881,33 @@ struct CollageSessionTests {
 
   private func makeSession(stallTimeout: Duration = .seconds(60)) -> CollageSession {
     CollageSession(library: recorder.library, settings: memory.store, stallTimeout: stallTimeout)
+  }
+
+  /// Linking or unlinking the margin of a free collage keeps its pixels, so the saved photo is
+  /// still exactly the preview. Saving again would only add the same collage twice.
+  @Test(.timeLimit(.minutes(1)))
+  func linkingTheMarginKeepsASavedCollageSaved() async throws {
+    let store = memory.store
+    let session = try await editingSession([try photo("a")])
+    session.edit { $0.format = .free }
+    session.save()
+    await finish(session)
+    #expect(session.phase.label == "saved")
+
+    session.edit { $0.setMarginLinked(false) }
+    #expect(session.phase.label == "saved")
+    #expect(store.load().margin == session.phase.document?.margin)
+    #expect(store.load().margin != nil)
+
+    session.edit { $0.setMarginLinked(true) }
+    #expect(session.phase.label == "saved")
+    #expect(store.load().margin == nil)
+
+    session.edit {
+      $0.setMarginLinked(false)
+      $0.setMargin(CollageMargin(clamping: 200))
+    }
+    #expect(session.phase.label == "editing")
   }
 
   private func editingSession(_ sources: [FixtureSource]) async throws -> CollageSession {

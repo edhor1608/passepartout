@@ -40,7 +40,9 @@ must never move the screen.
   `FrameLayout` keeps its no-upscale rule). Every cell shows the centred cover crop of its photo, which is also how
   `square` is drawn.
 - **Saved is an editor state.** `edit` works in `editing` and `saved`; in `saved` a change returns to `editing`, a
-  no-op keeps `saved`. So the screen says "Gesichert" only while exactly the shown preview is in the library.
+  no-op keeps `saved`, and so does a change the image does not show, such as linking the margin
+  (`CollageDocument.rendersSame`). So the screen says "Gesichert" only while exactly the shown preview is in the
+  library, and saving again cannot add the same collage twice.
 - **Late results.** Every phase change goes through `enter`, which counts runs and abandons the transfer in flight.
   A load checks the count after each `await`, and it reads and writes its queue through the phase, so a stale
   write cannot bring a loading phase back. Nothing leaves `saving` but the save's own result.
@@ -55,17 +57,18 @@ must never move the screen.
   an Instagram canvas it is whatever the block leaves over. "Frei" arranges the photos on one of the three canvases
   (hoch 3:4, quadratisch 1:1, quer 3:2) exactly as that format does at the same spacing, then makes the paper the
   block plus a margin of 0 to 300 px on all four sides. The paper is no Instagram size, which the product owner
-  accepts. The margin follows the spacing until the "Rand" slider moves once, so it is an optional value and `nil`
-  means "follows". `CollageFormat` is `.instagram(CollageCanvas)` or `.free`. The shape is a setting of its own
+  accepts. By default the margin is linked to the spacing and one slider sets both; a chain button unlinks it
+  into a second "Rand" slider that starts at the spacing, and links it again. `nil` means linked, which is also
+  what an older store without the key loads. `CollageFormat` is `.instagram(CollageCanvas)` or `.free`. The shape is a setting of its own
   and not a payload of `.free`, so it survives a visit to 3:4 and is stored whichever format was chosen last. The
   format keeps the key `collage.canvas` with the new value `"free"`, so older values load without compatibility
-  code. In the editor the chosen "Frei" entry is a menu for the shape, which costs the paper no height, and "Rand"
-  is a second slider that shows only in "Frei". A step that lands on the margin it already follows keeps it
-  following (`CollageDocument.setMargin`), so a VoiceOver step at spacing 0 does not tie it to 0.
+  code. In the editor the chosen "Frei" entry is a menu for the shape, which costs the paper no height. While
+  linked there is no "Rand" slider, so `CollageDocument.setMargin` does nothing then, and no stray step can
+  unlink the margin.
 - **The editor is one screen that never scrolls.** "Abbrechen" and "Sichern" sit in the navigation bar, whose
   centre shows "Sichert …" and "Gesichert". The stage takes the height that is left, with the format glyphs on it
   directly above the paper. The paper sits at the top of the stage and the free height below it, so the glyphs
-  stay put when the format changes. One inspector below holds the spacing, in "Frei" the margin, and one shape
+  stay put when the format changes. One inspector below holds the spacing, in "Frei" an unlinked margin, and one shape
   row: it sets all photos while none is selected and the selected photo otherwise. `CollageDocument.shape(of:)` and `setShape(_:of:)` own
   that rule; only the all-photos case writes the settings. Text grows up to `accessibility1`.
 - **Reorder by dragging in the collage, committed on the drop.** The layout stays still while the finger is down
@@ -234,8 +237,8 @@ paper one margin too low, a margin that ignores the spacing, an unset margin lef
 arranged on 3:4 whatever its shape, a stored margin cut at 150, and a free shape that is not stored.
 
 iPhone SE, 667 pt high: the status and navigation bar take 64 pt, the format bar with the stage's spacing and
-padding 60 pt, and the inspector 168 pt with "Rand" or 120 pt without. So 375 pt stay for the paper in "Frei" and
-423 pt otherwise, and the stage takes what is left, so nothing scrolls. The four format entries need about 310 of
+padding 60 pt, and the inspector 168 pt with an unlinked "Rand" or 120 pt without. So 375 pt stay for the paper
+with an unlinked margin and 423 pt otherwise, and the stage takes what is left, so nothing scrolls. The four format entries need about 310 of
 the 351 pt at the default text size. `ViewThatFits` drops the glyphs when they do not fit, which leaves about
 290 pt at `accessibility1`.
 

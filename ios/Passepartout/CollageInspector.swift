@@ -7,6 +7,7 @@ struct CollageInspector: View {
   let session: CollageSession
   let document: CollageDocument
   @Binding var selection: CollagePhoto.ID?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var selected: (number: Int, photo: CollagePhoto)? {
     guard let index = document.photos.firstIndex(where: { $0.id == selection }) else { return nil }
@@ -15,14 +16,18 @@ struct CollageInspector: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      pixelRow("Abstand", px: document.spacing.px, range: CollageSpacing.range) { px in
+      let isFree = document.format == .free
+      pixelRow(
+        "Abstand", px: document.spacing.px, range: CollageSpacing.range,
+        spokenTitle: isFree && document.isMarginLinked ? "Abstand und Rand" : nil,
+        showsLink: isFree
+      ) { px in
         session.edit { $0.spacing = CollageSpacing(clamping: px) }
       }
-      if document.format == .free {
-        let margin = document.settings.effectiveMargin.px
+      if isFree && !document.isMarginLinked {
         pixelRow(
-          "Rand", px: margin, range: CollageMargin.range,
-          spokenValue: document.margin == nil ? "\(margin) Pixel, folgt dem Abstand" : nil
+          "Rand", px: document.settings.effectiveMargin.px, range: CollageMargin.range,
+          reservesLink: true
         ) { px in
           session.edit { $0.setMargin(CollageMargin(clamping: px)) }
         }
@@ -35,8 +40,8 @@ struct CollageInspector: View {
 
   /// A slider over whole pixels. `set` takes any value and clamps it.
   private func pixelRow(
-    _ title: String, px: Int, range: ClosedRange<Int>, spokenValue: String? = nil,
-    set: @escaping (Int) -> Void
+    _ title: String, px: Int, range: ClosedRange<Int>, spokenTitle: String? = nil,
+    showsLink: Bool = false, reservesLink: Bool = false, set: @escaping (Int) -> Void
   ) -> some View {
     HStack(spacing: 12) {
       // As wide as the longer of the two titles, so both sliders start at the same x.
@@ -49,9 +54,9 @@ struct CollageInspector: View {
         value: Binding(get: { Double(px) }, set: { set(Int($0.rounded())) }),
         in: Double(range.lowerBound)...Double(range.upperBound)
       ) {
-        Text(title)
+        Text(spokenTitle ?? title)
       }
-      .accessibilityValue(spokenValue ?? "\(px) Pixel")
+      .accessibilityValue("\(px) Pixel")
       // Without a `step` VoiceOver would move the slider by a tenth of its range.
       .accessibilityAdjustableAction { direction in
         switch direction {
@@ -66,8 +71,30 @@ struct CollageInspector: View {
         .monospacedDigit()
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
+      if showsLink {
+        linkButton
+      } else if reservesLink {
+        // Keeps this slider as wide as the one above it.
+        linkButton.hidden().accessibilityHidden(true)
+      }
     }
     .frame(minHeight: 44)
+  }
+
+  /// Links the margin of a free collage to the spacing, or gives it a slider of its own.
+  private var linkButton: some View {
+    let isLinked = document.isMarginLinked
+    return Button(
+      isLinked ? "Rand vom Abstand lösen" : "Rand an den Abstand koppeln", systemImage: "link"
+    ) {
+      withAnimation(reduceMotion ? nil : .snappy) {
+        session.edit { $0.setMarginLinked(!isLinked) }
+      }
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.bordered)
+    .tint(isLinked ? .accentColor : .secondary)
+    .accessibilityValue(isLinked ? "gekoppelt" : "getrennt")
   }
 
   private var shapeRow: some View {

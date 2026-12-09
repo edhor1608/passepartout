@@ -112,7 +112,8 @@ public final class CollageSession {
   }
 
   /// Changes the document while it is in the editor or saved. A change clears the notice, ends
-  /// `saved` and stores settings that changed for the next collage.
+  /// `saved` unless the image stays the same, and stores settings that changed for the next
+  /// collage.
   public func edit(_ change: (inout CollageDocument) -> Void) {
     let document: CollageDocument
     switch phase {
@@ -123,6 +124,10 @@ public final class CollageSession {
     change(&edited)
     guard edited != document else { return }
     if edited.settings != document.settings { settings.save(edited.settings) }
+    if case .saved = phase, edited.rendersSame(as: document) {
+      enter(.saved(edited))
+      return
+    }
     enter(.editing(edited, notice: nil))
   }
 

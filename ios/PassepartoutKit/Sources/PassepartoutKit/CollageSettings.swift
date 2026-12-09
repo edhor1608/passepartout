@@ -58,7 +58,7 @@ public struct CollageSettings: Equatable, Sendable {
   /// The canvas a free collage arranges its photos on before the paper is cut.
   public var freeShape = CollageCanvas.portrait3x4
   public var spacing = CollageSpacing(clamping: defaultBorderPx)
-  /// `nil` until the user sets it, and the margin follows the spacing until then.
+  /// `nil` while the margin is linked to the spacing, which is the default.
   public var margin: CollageMargin?
   /// The shape last given to all photos at once.
   public var shape = CollageShape.original
@@ -117,7 +117,7 @@ public struct CollageSettingsStore: Sendable {
         defaults.set(settings.format.storedName, forKey: formatKey)
         defaults.set(settings.freeShape.storedName, forKey: freeShapeKey)
         defaults.set(settings.spacing.px, forKey: spacingKey)
-        // Setting `nil` removes the key, so a margin that follows the spacing leaves none.
+        // Setting `nil` removes the key, so a linked margin leaves none.
         defaults.set(settings.margin?.px, forKey: marginKey)
         defaults.set(settings.shape.storedName, forKey: shapeKey)
       }
