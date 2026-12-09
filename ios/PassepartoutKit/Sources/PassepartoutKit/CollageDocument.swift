@@ -49,14 +49,50 @@ public struct CollageDocument: Equatable, Sendable {
   public private(set) var settings: CollageSettings
   private var nextID = 0
 
-  public var canvas: CollageCanvas {
-    get { settings.canvas }
-    set { settings.canvas = newValue }
+  public var format: CollageFormat {
+    get { settings.format }
+    set { settings.format = newValue }
+  }
+
+  public var freeShape: CollageCanvas {
+    get { settings.freeShape }
+    set { settings.freeShape = newValue }
   }
 
   public var spacing: CollageSpacing {
     get { settings.spacing }
     set { settings.spacing = newValue }
+  }
+
+  public var margin: CollageMargin? {
+    get { settings.margin }
+    set { settings.margin = newValue }
+  }
+
+  /// Linked, the margin of a free collage is the spacing and one slider sets both.
+  public var isMarginLinked: Bool { settings.margin == nil }
+
+  /// Unlinking starts the margin at the spacing, so the paper does not change.
+  public mutating func setMarginLinked(_ linked: Bool) {
+    guard linked != isMarginLinked else { return }
+    settings.margin = linked ? nil : settings.effectiveMargin
+  }
+
+  /// Sets the margin of an unlinked free collage. While linked there is none to set.
+  public mutating func setMargin(_ margin: CollageMargin) {
+    guard !isMarginLinked else { return }
+    settings.margin = margin
+  }
+
+  /// Whether both give the same image: the same photos, order and shapes on the same paper.
+  /// Settings the image does not show, such as whether the margin is linked, do not count.
+  func rendersSame(as other: CollageDocument) -> Bool {
+    guard photos == other.photos, settings.format == other.settings.format,
+      settings.spacing == other.settings.spacing
+    else { return false }
+    guard settings.format == .free else { return true }
+    return settings.freeShape == other.settings.freeShape
+      && settings.effectiveMargin == other.settings.effectiveMargin
   }
 
   /// The shape all photos share, `nil` when they differ.

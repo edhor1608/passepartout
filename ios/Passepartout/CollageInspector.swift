@@ -1,11 +1,13 @@
 import PassepartoutKit
 import SwiftUI
 
-/// The spacing, and the shape of what is selected: one photo, or all photos while none is.
+/// The spacing, the margin of a free collage, and the shape of what is selected: one photo, or
+/// all photos while none is.
 struct CollageInspector: View {
   let session: CollageSession
   let document: CollageDocument
   @Binding var selection: CollagePhoto.ID?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var selected: (number: Int, photo: CollagePhoto)? {
     guard let index = document.photos.firstIndex(where: { $0.id == selection }) else { return nil }
@@ -14,45 +16,85 @@ struct CollageInspector: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      spacingRow
+      let isFree = document.format == .free
+      pixelRow(
+        "Abstand", px: document.spacing.px, range: CollageSpacing.range,
+        spokenTitle: isFree && document.isMarginLinked ? "Abstand und Rand" : nil,
+        showsLink: isFree
+      ) { px in
+        session.edit { $0.spacing = CollageSpacing(clamping: px) }
+      }
+      if isFree && !document.isMarginLinked {
+        pixelRow(
+          "Rand", px: document.settings.effectiveMargin.px, range: CollageMargin.range,
+          reservesLink: true
+        ) { px in
+          session.edit { $0.setMargin(CollageMargin(clamping: px)) }
+        }
+      }
       shapeRow
     }
     .font(.subheadline)
     .inspectorPanel()
   }
 
-  private var spacingRow: some View {
+  /// A slider over whole pixels. `set` takes any value and clamps it.
+  private func pixelRow(
+    _ title: String, px: Int, range: ClosedRange<Int>, spokenTitle: String? = nil,
+    showsLink: Bool = false, reservesLink: Bool = false, set: @escaping (Int) -> Void
+  ) -> some View {
     HStack(spacing: 12) {
+      // As wide as the longer of the two titles, so both sliders start at the same x.
       Text("Abstand")
+        .hidden()
+        .overlay(alignment: .leading) { Text(title) }
         .accessibilityHidden(true)
       // No `step`: iOS 26 draws a tick for every step, and the binding rounds to whole pixels.
       Slider(
-        value: Binding(
-          get: { Double(document.spacing.px) },
-          set: { px in session.edit { $0.spacing = CollageSpacing(clamping: Int(px.rounded())) } }),
-        in: Double(CollageSpacing.range.lowerBound)...Double(CollageSpacing.range.upperBound)
+        value: Binding(get: { Double(px) }, set: { set(Int($0.rounded())) }),
+        in: Double(range.lowerBound)...Double(range.upperBound)
       ) {
-        Text("Abstand")
+        Text(spokenTitle ?? title)
       }
-      .accessibilityValue("\(document.spacing.px) Pixel")
+      .accessibilityValue("\(px) Pixel")
       // Without a `step` VoiceOver would move the slider by a tenth of its range.
       .accessibilityAdjustableAction { direction in
-        let step =
-          switch direction {
-          case .increment: 1
-          case .decrement: -1
-          @unknown default: 0
-          }
-        session.edit { $0.spacing = CollageSpacing(clamping: $0.spacing.px + step) }
+        switch direction {
+        case .increment: set(px + 1)
+        case .decrement: set(px - 1)
+        @unknown default: break
+        }
       }
-      Text("\(CollageSpacing.range.upperBound) px")
+      Text("\(range.upperBound) px")
         .hidden()
-        .overlay(alignment: .trailing) { Text("\(document.spacing.px) px") }
+        .overlay(alignment: .trailing) { Text("\(px) px") }
         .monospacedDigit()
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
+      if showsLink {
+        linkButton
+      } else if reservesLink {
+        // Keeps this slider as wide as the one above it.
+        linkButton.hidden().accessibilityHidden(true)
+      }
     }
     .frame(minHeight: 44)
+  }
+
+  /// Links the margin of a free collage to the spacing, or gives it a slider of its own.
+  private var linkButton: some View {
+    let isLinked = document.isMarginLinked
+    return Button(
+      isLinked ? "Rand vom Abstand lösen" : "Rand an den Abstand koppeln", systemImage: "link"
+    ) {
+      withAnimation(reduceMotion ? nil : .snappy) {
+        session.edit { $0.setMarginLinked(!isLinked) }
+      }
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.bordered)
+    .tint(isLinked ? .accentColor : .secondary)
+    .accessibilityValue(isLinked ? "gekoppelt" : "getrennt")
   }
 
   private var shapeRow: some View {

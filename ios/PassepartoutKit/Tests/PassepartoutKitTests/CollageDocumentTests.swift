@@ -7,7 +7,7 @@ import Testing
 struct CollageDocumentTests {
   @Test func startsWithTheGivenSettingsAndThePhotosInPickOrder() throws {
     var settings = CollageSettings()
-    settings.canvas = .square
+    settings.format = .instagram(.square)
     settings.spacing = CollageSpacing(clamping: 20)
     settings.shape = .square
 
@@ -156,6 +156,60 @@ struct CollageDocumentTests {
   }
 }
 
+extension CollageDocumentTests {
+  @Test func aFreeCollageStartsWithItsMarginLinkedToTheSpacing() throws {
+    var document = try collage([(600, 400)], spacing: 30)
+    document.format = .free
+
+    #expect(document.isMarginLinked)
+    document.spacing = CollageSpacing(clamping: 80)
+    #expect(document.settings.effectiveMargin.px == 80)
+  }
+
+  @Test func unlinkingStartsTheMarginAtTheSpacingAndLinkingFollowsItAgain() throws {
+    var document = try collage([(600, 400)], spacing: 30)
+    document.format = .free
+
+    document.setMarginLinked(false)
+    #expect(!document.isMarginLinked)
+    #expect(document.margin?.px == 30)
+
+    document.setMargin(CollageMargin(clamping: 200))
+    document.spacing = CollageSpacing(clamping: 10)
+    #expect(document.settings.effectiveMargin.px == 200)
+
+    document.setMarginLinked(true)
+    #expect(document.isMarginLinked)
+    #expect(document.settings.effectiveMargin.px == 10)
+  }
+
+  /// While linked there is no "Rand" slider, so nothing may set a margin of its own.
+  @Test func aLinkedMarginIgnoresAMarginOfItsOwn() throws {
+    var document = try collage([(600, 400)], spacing: 30)
+    document.format = .free
+    let unchanged = document
+
+    document.setMargin(CollageMargin(clamping: 200))
+
+    #expect(document == unchanged)
+    #expect(document.isMarginLinked)
+  }
+
+  @Test func linkingStateThatHoldsChangesNothing() throws {
+    var document = try collage([(600, 400)], spacing: 30)
+    document.format = .free
+    let linked = document
+    document.setMarginLinked(true)
+    #expect(document == linked)
+
+    document.setMarginLinked(false)
+    document.setMargin(CollageMargin(clamping: 120))
+    let unlinked = document
+    document.setMarginLinked(false)
+    #expect(document == unlinked)
+  }
+}
+
 func stubOriginal(width: Int, height: Int) throws -> LoadedOriginal {
   LoadedOriginal(
     file: SourceFile(
@@ -173,7 +227,7 @@ func collage(
   shape: CollageShape = .original
 ) throws -> CollageDocument {
   var settings = CollageSettings()
-  settings.canvas = canvas
+  settings.format = .instagram(canvas)
   settings.spacing = CollageSpacing(clamping: spacing)
   settings.shape = shape
   let originals = try sizes.map { try stubOriginal(width: $0.0, height: $0.1) }
