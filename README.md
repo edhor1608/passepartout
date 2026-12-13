@@ -1,10 +1,17 @@
 # Passepartout
 
-Passepartout prepares photos for manual Instagram app upload.
+I wanted a white border around my photos without resizing each one by hand. Passepartout now has two ways to do that.
 
-The v1 product surface is one command: `prepare-image`. It accepts a single PNG, JPEG, or TIFF file, or a directory containing those files, places each image on a white canvas, and writes high-quality baseline sRGB JPEG exports.
+- **[On iPhone](#ios-app)**, frame individual photos or arrange up to 16 in a collage. Adjust the layout, preview it and save a new photo. Build the SwiftUI app from source.
+- **[At the command line](#usage)**, pass a PNG, JPEG, TIFF or a directory to `prepare-image`. It writes one framed JPEG per image for manual upload to Instagram.
 
-## What It Does
+## Two details worth a look
+
+[Saving the preview](https://github.com/edhor1608/passepartout/pull/79). The iPhone app uses the layout you saw in the editor when it renders the final collage. You can also [let the photos set the shape of the canvas](https://github.com/edhor1608/passepartout/pull/82).
+
+[Testing a crop](tests/integration/prepare_image.integration.test.ts#L351-L374). An 80 × 40 image has a blue stripe at either end. A centered 60 × 40 crop removes both. Squeezing the photo gives you the right dimensions too, so the test reads pixels from the exported JPEG. [A mutation test run](https://github.com/edhor1608/passepartout/pull/81) exposed that gap.
+
+## CLI export rules
 
 - Adds the white-canvas look used for the final Instagram post.
 - Exports landscape images as `3:2`, up to `2160x1440`.
@@ -14,6 +21,8 @@ The v1 product surface is one command: `prepare-image`. It accepts a single PNG,
 - Applies EXIF orientation before choosing landscape or portrait output.
 - Strips EXIF/XMP metadata from the final JPEG.
 - Never overwrites existing exports.
+
+**Color profiles.** The CLI drops embedded ICC profiles without converting wide-gamut colors to sRGB. A Display P3 photo can look less saturated after export. Convert it to sRGB first if color fidelity matters.
 
 ## Prerequisites
 
@@ -88,7 +97,7 @@ The app runs on iPhone with iOS 26 or newer. To install it on your iPhone:
 1. Install Xcode 26 or newer and xcodegen: `brew install xcodegen`.
 2. Generate the Xcode project: `make -C ios project`.
 3. Open `ios/Passepartout.xcodeproj`, connect the iPhone, and select it as the run destination.
-4. Click **Run**. Xcode signs the app with automatic signing for team `385HM7FDCL`.
+4. Under **Signing & Capabilities**, select your own development team. Use a unique bundle identifier if needed. Click **Run**.
 5. If the iPhone asks for it, turn on **Developer Mode** in **Settings > Privacy & Security**, then run again.
 
 Before a PR, run `make -C ios check`. It lints, runs the kit tests on the Mac and on the simulator, and builds the app.
